@@ -1,0 +1,625 @@
+<!doctype html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Truehelm · Admin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #EEF2F1; --surface: #FFFFFF; --ink: #13293D; --muted: #5B6B76; --line: #D5DEDC;
+    --teal: #0E7A70; --teal-tint: #D7EAE6; --amber: #9A6414; --amber-tint: #F6E7CC;
+    --red: #A8322D; --red-tint: #F5DDDB;
+    --r: 10px; --r-sm: 6px;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 "Instrument Sans", system-ui, sans-serif;
+         font-variant-numeric: tabular-nums; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  a { color: var(--teal); }
+  :focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+  [hidden] { display: none !important; }
+
+  .top { background: var(--ink); color: #fff; }
+  .top-in { max-width: 1120px; margin: 0 auto; padding: 0 20px; display: flex; align-items: center; gap: 24px; min-height: 56px; flex-wrap: wrap; }
+  .brand { font-weight: 700; font-size: 17px; letter-spacing: .01em; display: flex; align-items: center; gap: 8px; }
+  .brand svg { width: 20px; height: 20px; }
+  nav { display: flex; gap: 4px; flex: 1; flex-wrap: wrap; }
+  nav button { background: none; border: 0; color: #C9D6DF; padding: 8px 12px; border-radius: var(--r-sm); cursor: pointer; font-weight: 500; }
+  nav button[aria-current="page"] { color: #fff; background: rgba(255,255,255,.12); }
+  nav button:hover { color: #fff; }
+  .who { color: #C9D6DF; font-size: 13px; display: flex; gap: 10px; align-items: center; }
+  .who button { background: none; border: 1px solid rgba(255,255,255,.3); color: #fff; border-radius: var(--r-sm); padding: 4px 10px; cursor: pointer; }
+
+  main { max-width: 1120px; margin: 0 auto; padding: 28px 20px 80px; }
+  .status { font-size: clamp(22px, 3.2vw, 32px); line-height: 1.2; font-weight: 600; margin: 4px 0 6px; max-width: 30ch; }
+  .status-sub { color: var(--muted); margin: 0 0 28px; }
+  h2 { font-size: 20px; margin: 0; }
+  .bar { display: flex; align-items: center; gap: 12px; margin: 0 0 14px; flex-wrap: wrap; }
+  .bar .grow { flex: 1; }
+  .panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); }
+  .muted { color: var(--muted); }
+  .small { font-size: 13px; }
+
+  .btn { border: 1px solid var(--line); background: var(--surface); border-radius: var(--r-sm); padding: 7px 14px; cursor: pointer; font-weight: 500; white-space: nowrap; }
+  .btn:hover { border-color: var(--muted); }
+  .btn.primary { background: var(--teal); border-color: var(--teal); color: #fff; }
+  .btn.primary:hover { background: #0B655D; }
+  .btn.danger { color: var(--red); }
+  .btn:disabled { opacity: .5; cursor: default; }
+
+  .stores { display: grid; gap: 14px; }
+  .store { padding: 18px 20px; display: grid; grid-template-columns: 1fr auto; gap: 8px 20px; align-items: start; }
+  .store h3 { margin: 0; font-size: 18px; }
+  .store .meta { color: var(--muted); font-size: 13px; }
+  .store .controls { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; align-items: center; }
+  .store .job { grid-column: 1 / -1; }
+  .chip { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 13px; font-weight: 500; }
+  .chip.teal { background: var(--teal-tint); color: var(--teal); }
+  .chip.amber { background: var(--amber-tint); color: var(--amber); }
+  .chip.red { background: var(--red-tint); color: var(--red); }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+  pre.out { background: #F4F7F6; border: 1px solid var(--line); border-radius: var(--r-sm); padding: 10px 12px; margin: 8px 0 0;
+            white-space: pre-wrap; word-break: break-word; font: 13px/1.45 ui-monospace, Menlo, Consolas, monospace; max-height: 260px; overflow: auto; }
+
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: var(--r-sm); overflow: hidden; }
+  .seg button { border: 0; background: var(--surface); padding: 6px 12px; cursor: pointer; }
+  .seg button[aria-pressed="true"] { background: var(--ink); color: #fff; }
+
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-weight: 600; font-size: 13px; color: var(--muted); }
+  tbody tr.click { cursor: pointer; }
+  tbody tr.click:hover { background: #F6F9F8; }
+  tr.detail td { background: #F8FAF9; }
+  .scroll { overflow-x: auto; }
+  .num { text-align: right; }
+  .thread { display: grid; gap: 10px; max-width: 76ch; }
+  .msg { border-left: 3px solid var(--line); padding: 2px 0 2px 12px; white-space: pre-wrap; word-break: break-word; }
+  .msg.client { border-color: var(--muted); }
+  .msg.sent { border-color: var(--teal); }
+  .msg.draft { border-color: var(--amber); }
+  .msg b { display: block; font-size: 13px; color: var(--muted); font-weight: 600; margin-bottom: 2px; white-space: normal; }
+
+  .cases { display: grid; gap: 12px; }
+  .case { padding: 16px 20px; }
+  .case h3 { margin: 0 0 4px; font-size: 16px; }
+  .case p { margin: 6px 0 0; max-width: 80ch; }
+  .case .todo { background: var(--amber-tint); border-radius: var(--r-sm); padding: 8px 12px; }
+
+  form.store-form { padding: 22px; display: grid; gap: 22px; max-width: 760px; }
+  fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 14px; }
+  legend { font-weight: 600; font-size: 16px; margin-bottom: 4px; padding: 0; }
+  .field { display: grid; gap: 4px; }
+  .field label { font-weight: 500; }
+  .field .help { color: var(--muted); font-size: 13px; }
+  .field input, .field select { border: 1px solid var(--line); border-radius: var(--r-sm); padding: 8px 10px; background: #fff; width: 100%; }
+  .field input:invalid:not(:placeholder-shown) { border-color: var(--red); }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .err { color: var(--red); font-weight: 500; }
+  .ok { color: var(--teal); font-weight: 500; }
+
+  .login { max-width: 420px; margin: 12vh auto; padding: 28px; }
+  .login h1 { font-size: 24px; margin: 0 0 6px; }
+  .login form { display: grid; gap: 12px; margin-top: 18px; }
+  .login input { border: 1px solid var(--line); border-radius: var(--r-sm); padding: 10px 12px; }
+  .empty { padding: 28px; color: var(--muted); }
+
+  @media (max-width: 720px) {
+    .store { grid-template-columns: 1fr; }
+    .store .controls { justify-content: flex-start; }
+    .two { grid-template-columns: 1fr; }
+    .hide-sm { display: none; }
+  }
+  @media (prefers-reduced-motion: no-preference) { .btn, nav button { transition: background .15s, border-color .15s, color .15s; } }
+</style>
+</head>
+<body>
+<header class="top" id="top" hidden>
+  <div class="top-in">
+    <div class="brand"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="5"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5M4.9 4.9l3.5 3.5M15.6 15.6l3.5 3.5M4.9 19.1l3.5-3.5M15.6 8.4l3.5-3.5"/></svg>Truehelm</div>
+    <nav aria-label="Secções">
+      <button data-view="lojas" aria-current="page">Lojas</button>
+      <button data-view="atividade">Atividade</button>
+      <button data-view="casos">Casos</button>
+      <button data-view="faturacao">Faturação</button>
+    </nav>
+    <div class="who"><span id="who-email"></span><button id="logout">Sair</button></div>
+  </div>
+</header>
+
+<main id="app"><p class="muted">A carregar…</p></main>
+
+<script src="config.js"></script>
+<script type="module">
+import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
+
+const CFG = window.TRUEHELM || {};
+const app = document.getElementById("app");
+const sb = CFG.supabaseUrl ? createClient(CFG.supabaseUrl, CFG.supabaseAnonKey) : null;
+const TZ = "Europe/Lisbon";
+let me = null;        // email com login
+let view = "lojas";
+
+// ------------------------------------------------------------------ utilitários
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const nowIso = () => new Date().toISOString().replace("Z", "+00:00");
+const fmtDate = (iso) => iso ? new Intl.DateTimeFormat("pt-PT", { timeZone: TZ, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).format(new Date(iso)) : "";
+const ago = (iso) => {
+  if (!iso) return "nunca";
+  const min = Math.round((Date.now() - new Date(iso)) / 60000);
+  if (min < 1) return "agora mesmo";
+  if (min < 60) return `há ${min} min`;
+  const h = Math.round(min / 60);
+  return h < 48 ? `há ${h} h` : `há ${Math.round(h / 24)} dias`;
+};
+const eur = (n) => new Intl.NumberFormat("pt-PT", { style: "currency", currency: "EUR" }).format(n);
+async function q(promise) {
+  const { data, error, count } = await promise;
+  if (error) throw new Error(error.message);
+  return count ?? data;
+}
+function fail(e) {
+  app.insertAdjacentHTML("afterbegin", `<p class="err" role="alert">Erro: ${esc(e.message || e)}</p>`);
+}
+
+const CATEGORY = {
+  estado: "Onde está a encomenda", nao_encontrada: "Encomenda não encontrada", nao_recebida: "Não recebida",
+  cancelamento: "Cancelamento", produto: "Pergunta sobre produto", devolucao: "Devolução", reclamacao: "Reclamação",
+  troca: "Troca", danificado: "Danificado", logistica: "Logística", chargeback: "Chargeback", legal: "Legal",
+  spam: "Spam", servico_importante: "Aviso de serviço", phishing: "Phishing", outro: "Outro",
+};
+const ACTION = {
+  enviar: ["Resposta feita", "teal"], escalar: ["Passado para ti", "amber"], escalar_urgente: ["Urgente", "red"],
+  waiting_update_draft: ["Rascunho atualizado", "amber"], ignorar: ["Ignorado", ""],
+};
+const KIND = { sent: ["Enviado ao cliente", "sent"], draft: ["Rascunho no Gmail", "draft"], draft_deleted: ["Rascunho substituído", "draft"] };
+
+// ------------------------------------------------------------------ entrada
+async function start() {
+  if (!sb) {
+    app.innerHTML = `<div class="panel login"><h1>Falta configurar</h1><p>Copia <code>config.example.js</code> para <code>config.js</code> e preenche o endereço e a chave pública do Supabase.</p></div>`;
+    return;
+  }
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) return showLogin();
+  me = session.user.email;
+  const isAdmin = await q(sb.rpc("is_admin"));
+  if (!isAdmin) {
+    app.innerHTML = `<div class="panel login"><h1>Sem acesso</h1><p>O email <b>${esc(me)}</b> ainda não está autorizado.</p>
+      <p class="muted">No servidor: <code>cs-agency admin-autorizar ${esc(me)}</code></p><button class="btn" id="out">Sair</button></div>`;
+    document.getElementById("out").onclick = logout;
+    return;
+  }
+  document.getElementById("top").hidden = false;
+  document.getElementById("who-email").textContent = me;
+  render();
+}
+
+function showLogin(msg = "") {
+  document.getElementById("top").hidden = true;
+  app.innerHTML = `<div class="panel login">
+    <h1>Entrar no Truehelm</h1>
+    <p class="muted">Recebes um link por email. Não há password.</p>
+    <form id="login">
+      <label for="email">O teu email</label>
+      <input id="email" type="email" required autocomplete="email" placeholder="nome@exemplo.com">
+      <button class="btn primary" type="submit">Enviar link de entrada</button>
+      <p id="login-msg" role="status">${msg}</p>
+    </form></div>`;
+  document.getElementById("login").onsubmit = async (ev) => {
+    ev.preventDefault();
+    const email = document.getElementById("email").value.trim();
+    const out = document.getElementById("login-msg");
+    const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.href.split("#")[0] } });
+    out.className = error ? "err" : "ok";
+    out.textContent = error ? `Não foi possível enviar: ${error.message}` : `Link enviado para ${email}. Abre-o neste mesmo browser.`;
+  };
+}
+async function logout() { await sb.auth.signOut(); showLogin(); }
+document.getElementById("logout").onclick = logout;
+document.querySelectorAll("nav button").forEach((b) => b.onclick = () => {
+  view = b.dataset.view;
+  document.querySelectorAll("nav button").forEach((x) => x.removeAttribute("aria-current"));
+  b.setAttribute("aria-current", "page");
+  render();
+});
+sb?.auth.onAuthStateChange((event) => { if (event === "SIGNED_IN" && !me) start(); });
+
+async function render() {
+  app.innerHTML = `<p class="muted">A carregar…</p>`;
+  try {
+    const head = await statusLine();
+    const body = await ({ lojas: viewStores, atividade: viewActivity, casos: viewCases, faturacao: viewBilling })[view]();
+    app.innerHTML = head;
+    app.append(body);
+  } catch (e) { app.innerHTML = ""; fail(e); }
+}
+
+// ------------------------------------------------------------------ frase do topo
+async function statusLine() {
+  const [waiting, control, problems, last] = await Promise.all([
+    q(sb.from("threads").select("*", { count: "exact", head: true }).eq("status", "waiting_goncalo")),
+    q(sb.from("control").select("scope").eq("paused", 1)),
+    q(sb.from("store_problems").select("store")),
+    q(sb.from("messages").select("claimed_at").order("claimed_at", { ascending: false }).limit(1)),
+  ]);
+  let line;
+  if (control.some((c) => c.scope === "*")) line = "Está tudo em pausa. Nenhum email está a ser respondido.";
+  else if (problems.length) line = `${problems.length === 1 ? "Uma loja não consegue" : problems.length + " lojas não conseguem"} ligar. Vê em Lojas.`;
+  else line = "Tudo a correr.";
+  line += waiting ? ` ${waiting === 1 ? "Um caso à espera" : waiting + " casos à espera"} de ti.` : " Nenhum caso à espera de ti.";
+  const paused = control.filter((c) => c.scope !== "*").length;
+  const sub = [`Último email tratado ${ago(last[0]?.claimed_at)}`];
+  if (paused) sub.push(`${paused} ${paused === 1 ? "loja pausada" : "lojas pausadas"}`);
+  return `<p class="status">${esc(line)}</p><p class="status-sub">${esc(sub.join(". "))}.</p>`;
+}
+
+// ------------------------------------------------------------------ Lojas
+async function viewStores() {
+  const [stores, secrets, control, jobs, problems] = await Promise.all([
+    q(sb.from("stores").select("slug, config").order("slug")),
+    q(sb.from("store_secrets").select("slug, name, updated_at")),
+    q(sb.from("control").select("scope, paused")),
+    q(sb.from("jobs").select("*").order("id", { ascending: false }).limit(60)),
+    q(sb.from("store_problems").select("store, error, since")),
+  ]);
+  const paused = new Set(control.filter((c) => c.paused).map((c) => c.scope));
+  const wrap = document.createElement("section");
+  wrap.innerHTML = `<div class="bar"><h2 class="grow">Lojas</h2>
+    <button class="btn" id="pause-all">${paused.has("*") ? "Retomar tudo" : "Pausar tudo"}</button>
+    <button class="btn primary" id="new-store">Nova loja</button></div>
+    <div class="stores" id="store-list"></div>`;
+  const list = wrap.querySelector("#store-list");
+  if (!stores.length) list.innerHTML = `<div class="panel empty">Ainda não há lojas. Carrega em <b>Nova loja</b> para ligar a primeira.</div>`;
+  for (const s of stores) {
+    const c = s.config, sec = secrets.filter((x) => x.slug === s.slug).map((x) => x.name);
+    const missing = ["email_pass", "shopify_client_id", "shopify_client_secret"].filter((n) => !sec.includes(n));
+    const job = jobs.find((j) => j.store === s.slug);
+    const problem = problems.find((p) => p.store === s.slug);
+    const isPaused = paused.has(s.slug);
+    const el = document.createElement("article");
+    el.className = "panel store";
+    el.innerHTML = `<div>
+        <h3>${esc(c.name)}</h3>
+        <div class="meta">${esc(c.email)}. ${esc(c.shopify_domain)}. Plano ${esc(c.billing_plan)}.</div>
+        <div class="chips">
+          ${isPaused ? `<span class="chip amber">Pausada</span>` : ""}
+          ${problem ? `<span class="chip red" title="${esc(problem.error)}">Não liga à Shopify desde ${esc(fmtDate(problem.since))}</span>` : ""}
+          ${missing.length ? `<span class="chip red">Faltam passwords</span>` : ""}
+        </div>
+      </div>
+      <div class="controls">
+        <div class="seg" role="group" aria-label="Modo de ${esc(c.name)}">
+          <button data-mode="rascunho" aria-pressed="${c.mode !== "automatico"}">Rascunho</button>
+          <button data-mode="automatico" aria-pressed="${c.mode === "automatico"}">Automático</button>
+        </div>
+        <button class="btn" data-act="pause">${isPaused ? "Retomar" : "Pausar"}</button>
+        <button class="btn" data-act="test">Testar ligação</button>
+        <button class="btn" data-act="run">Correr agora</button>
+        <button class="btn" data-act="edit">Editar</button>
+      </div>
+      <div class="job">${jobHtml(job)}</div>`;
+    el.querySelectorAll("[data-mode]").forEach((b) => b.onclick = () => setMode(s, b.dataset.mode));
+    el.querySelector('[data-act="pause"]').onclick = () => setPaused(s.slug, !isPaused);
+    el.querySelector('[data-act="test"]').onclick = () => requestJob(s.slug, "check_store", el);
+    el.querySelector('[data-act="run"]').onclick = () => {
+      const what = c.mode === "automatico" ? "Vai responder já aos emails por ler desta loja (no modo automático, alguns são enviados)."
+                                           : "Vai tratar já os emails por ler desta loja. Está em rascunho: nada é enviado.";
+      if (confirm(what)) requestJob(s.slug, "run_cycle", el);
+    };
+    el.querySelector('[data-act="edit"]').onclick = () => showForm(s, sec, secrets);
+    list.append(el);
+  }
+  wrap.querySelector("#new-store").onclick = () => showForm(null, [], secrets);
+  wrap.querySelector("#pause-all").onclick = () => setPaused("*", !paused.has("*"));
+  return wrap;
+}
+
+function jobHtml(job) {
+  if (!job) return "";
+  const label = { check_store: "Teste de ligação", run_cycle: "Ronda" }[job.kind];
+  if (job.status === "pending" || job.status === "running")
+    return `<p class="muted small" role="status">${label} pedido ${ago(job.created_at)}. O servidor trata disto em menos de 1 minuto…</p>`;
+  const ok = job.status === "done";
+  return `<details${ok ? "" : " open"}><summary class="small ${ok ? "ok" : "err"}">${label} ${ok ? "correu bem" : "falhou"} (${esc(fmtDate(job.finished_at))})</summary>
+    <pre class="out">${esc(job.result)}</pre></details>`;
+}
+
+async function requestJob(slug, kind, el) {
+  try {
+    const [job] = await q(sb.from("jobs").insert({ kind, store: slug, requested_by: me }).select());
+    const box = el.querySelector(".job");
+    box.innerHTML = jobHtml(job);
+    const started = Date.now();
+    const timer = setInterval(async () => {
+      const [fresh] = await q(sb.from("jobs").select("*").eq("id", job.id));
+      box.innerHTML = jobHtml(fresh);
+      if (fresh.status === "done" || fresh.status === "failed" || Date.now() - started > 5 * 60000) {
+        clearInterval(timer);
+        if (fresh.status === "pending") box.innerHTML = `<p class="err small">O servidor não respondeu em 5 minutos. Confirma que o horário automático está ligado (crontab deploy/crontab).</p>`;
+      }
+    }, 4000);
+  } catch (e) { fail(e); }
+}
+
+async function setMode(store, mode) {
+  if (mode === "automatico" && !confirm("Em automático, as respostas a \"onde está a encomenda\" são enviadas sem passar por ti. Confirmas?")) return;
+  try {
+    await q(sb.from("stores").update({ config: { ...store.config, mode }, updated_at: nowIso() }).eq("slug", store.slug));
+    render();
+  } catch (e) { fail(e); }
+}
+
+async function setPaused(scope, paused) {
+  try {
+    if (scope === "*" && !paused) await q(sb.from("control").update({ paused: 0, updated_at: nowIso(), by: me }).eq("paused", 1));
+    await q(sb.from("control").upsert({ scope, paused: paused ? 1 : 0, updated_at: nowIso(), by: me }));
+    render();
+  } catch (e) { fail(e); }
+}
+
+// ------------------------------------------------------------------ formulário de loja
+const FIELDS = [
+  ["Loja", [
+    ["name", "Nome da loja", "Como aparece aos clientes.", { required: true }],
+    ["slug", "Nome curto", "Só letras minúsculas, números e traços. Não se pode mudar depois.", { required: true, pattern: "[a-z0-9\\-]+", createOnly: true }],
+    ["email", "Email de suporte da loja", "A conta Google onde chegam os emails dos clientes (Gmail ou Google Workspace).", { required: true, type: "email" }],
+    ["shopify_domain", "Endereço Shopify", "Acaba em .myshopify.com (Shopify → Definições → Domínios). O domínio próprio não serve.", { required: true, pattern: "[a-z0-9][a-z0-9\\-]*\\.myshopify\\.com", placeholder: "loja.myshopify.com" }],
+  ]],
+  ["Passwords", [
+    ["email_pass", "Palavra-passe de app do Gmail", "16 letras, criada em myaccount.google.com/apppasswords na conta da loja. Não é a password normal.", { secret: true }],
+    ["shopify_client_id", "Client ID da app Shopify", "No Dev Dashboard do dono: Apps → TrueHelm → Settings → Credentials.", { secret: true }],
+    ["shopify_client_secret", "Client secret da app Shopify", "Ao lado do Client ID.", { secret: true }],
+  ]],
+  ["Respostas", [
+    ["language", "Língua dos clientes", "Código da língua: fi, en, pt-PT, de, cs, it, es, fr…", { required: true, list: "langs" }],
+    ["signature", "Assinatura dos emails", "Como as respostas acabam.", { required: true }],
+    ["processing_days", "Prazo de preparação", "Copia do site da loja, tal como lá está.", { required: true }],
+    ["delivery_days", "Prazo de entrega", "Copia do site da loja, tal como lá está.", { required: true }],
+    ["return_days", "Dias para devolução", "", { required: true, type: "number", min: 0 }],
+    ["next_order_code_25", "Código de desconto de 25 %", "O código que o cliente escreve no checkout (ex.: LUNA25). Cria-o no Shopify se não existir.", { required: true }],
+    ["returns_policy_url", "Link da política de devolução", "", { required: true, type: "url", placeholder: "https://…" }],
+  ]],
+  ["Plano", [
+    ["billing_plan", "Plano", "", { select: [["fundador", "Fundador"], ["normal", "Normal"]] }],
+  ]],
+];
+
+async function showForm(store, have, allSecrets) {
+  const creating = !store;
+  const c = store?.config || { mode: "rascunho", return_days: 30, billing_plan: "fundador", language: "en" };
+  const secretDate = (n) => allSecrets.find((x) => x.slug === store?.slug && x.name === n)?.updated_at;
+  const wrap = document.createElement("section");
+  wrap.innerHTML = `<div class="bar"><h2 class="grow">${creating ? "Nova loja" : "Editar " + esc(c.name)}</h2>
+    <button class="btn" id="back">Voltar</button></div>
+    <form class="panel store-form" novalidate>
+      ${FIELDS.map(([legend, fields]) => `<fieldset><legend>${legend}</legend>${fields.map(([key, label, help, o]) => {
+        if (o.createOnly && !creating) return "";
+        const value = key === "slug" ? "" : (c[key] ?? "");
+        let input;
+        if (o.select) input = `<select id="f-${key}" name="${key}">${o.select.map(([v, t]) => `<option value="${v}"${v === value ? " selected" : ""}>${t}</option>`).join("")}</select>`;
+        else if (o.secret) {
+          const when = secretDate(key);
+          input = `<input id="f-${key}" name="${key}" type="password" autocomplete="off" placeholder="${when ? "Guardada em " + esc(fmtDate(when)) + ". Deixa vazio para manter." : "Ainda não definida"}">`;
+        } else input = `<input id="f-${key}" name="${key}" type="${o.type || "text"}" value="${esc(value)}"${o.required ? " required" : ""}${o.pattern ? ` pattern="${o.pattern}"` : ""}${o.min !== undefined ? ` min="${o.min}"` : ""}${o.list ? ` list="${o.list}"` : ""} placeholder="${esc(o.placeholder || " ")}">`;
+        return `<div class="field"><label for="f-${key}">${label}</label>${input}${help ? `<span class="help">${help}</span>` : ""}</div>`;
+      }).join("")}</fieldset>`).join("")}
+      <datalist id="langs"><option value="en"><option value="fi"><option value="pt-PT"><option value="de"><option value="cs"><option value="it"><option value="es"><option value="fr"><option value="nl"><option value="sv"></datalist>
+      <p class="muted small">As passwords são encriptadas neste browser antes de sair. Depois de guardadas, só o servidor as consegue ler.</p>
+      <div class="bar"><button class="btn primary" type="submit">${creating ? "Guardar e testar ligação" : "Guardar alterações"}</button>
+        ${creating ? "" : `<button class="btn danger" type="button" id="delete">Apagar loja</button>`}
+        <span id="form-msg" role="status"></span></div>
+    </form>`;
+  const form = wrap.querySelector("form");
+  const msg = wrap.querySelector("#form-msg");
+  const name = form.elements.namedItem("name"), slug = form.elements.namedItem("slug");
+  if (creating) name.oninput = () => { if (!slug.dataset.touched) slug.value = slugify(name.value); };
+  if (slug) slug.oninput = () => (slug.dataset.touched = "1");
+  if (creating) { const sig = form.elements.namedItem("signature"); name.addEventListener("input", () => { if (!sig.dataset.touched) sig.value = name.value; }); sig.oninput = () => (sig.dataset.touched = "1"); }
+  wrap.querySelector("#back").onclick = render;
+  wrap.querySelector("#delete")?.addEventListener("click", async () => {
+    if (!confirm(`Apagar a loja ${c.name}? Deixa de ser tratada. O histórico fica.`)) return;
+    try {
+      await q(sb.from("store_secrets").delete().eq("slug", store.slug));
+      await q(sb.from("stores").delete().eq("slug", store.slug));
+      render();
+    } catch (e) { fail(e); }
+  });
+  form.onsubmit = async (ev) => {
+    ev.preventDefault();
+    msg.className = "err";
+    const data = Object.fromEntries(new FormData(form));
+    const problems = [];
+    for (const [, fields] of FIELDS) for (const [key, label, , o] of fields) {
+      const elx = form.elements.namedItem(key);
+      if (elx && !elx.checkValidity()) problems.push(label);
+      if (o.secret && creating && !data[key].trim()) problems.push(label);
+    }
+    const appPass = (data.email_pass || "").replace(/\s+/g, "");
+    if (appPass && !/^[a-z]{16}$/i.test(appPass)) problems.push("Palavra-passe de app (tem de ter 16 letras)");
+    data.shopify_domain = (data.shopify_domain || "").trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "");
+    if (problems.length) { msg.textContent = "Falta ou está mal: " + [...new Set(problems)].join(", ") + "."; return; }
+    const key = creating ? data.slug : store.slug;
+    const config = { ...c };
+    for (const [, fields] of FIELDS) for (const [k, , , o] of fields) if (!o.secret && k !== "slug") config[k] = data[k]?.trim?.() ?? data[k];
+    config.return_days = Number(config.return_days);
+    config.email = config.email.toLowerCase();
+    const button = form.querySelector('[type="submit"]');
+    button.disabled = true;
+    msg.className = "muted"; msg.textContent = "A guardar…";
+    try {
+      if (creating) await q(sb.from("stores").insert({ slug: key, config }));
+      else await q(sb.from("stores").update({ config, updated_at: nowIso() }).eq("slug", key));
+      const pub = await publicKey();
+      const secrets = { email_pass: appPass, shopify_client_id: (data.shopify_client_id || "").trim(), shopify_client_secret: (data.shopify_client_secret || "").trim() };
+      for (const [n, v] of Object.entries(secrets)) {
+        if (!v) continue;
+        await q(sb.from("store_secrets").upsert({ slug: key, name: n, ciphertext: await encrypt(pub, v), updated_at: nowIso() }));
+      }
+      if (creating) await q(sb.from("jobs").insert({ kind: "check_store", store: key, requested_by: me }));
+      view = "lojas"; render();
+    } catch (e) {
+      button.disabled = false;
+      msg.className = "err";
+      msg.textContent = /duplicate key/.test(e.message) ? `Já existe uma loja com o nome curto "${key}".` : `Não foi guardado: ${e.message}`;
+    }
+  };
+  app.innerHTML = "";
+  app.append(wrap);
+  name.focus();
+}
+
+const slugify = (s) => s.normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+let _pub;
+async function publicKey() {
+  if (_pub) return _pub;
+  const [row] = await q(sb.from("settings").select("value").eq("key", "public_key"));
+  if (!row) throw new Error("falta a chave de encriptação. No servidor: cs-agency admin-setup");
+  const der = Uint8Array.from(atob(row.value), (ch) => ch.charCodeAt(0));
+  _pub = await crypto.subtle.importKey("spki", der, { name: "RSA-OAEP", hash: "SHA-256" }, false, ["encrypt"]);
+  return _pub;
+}
+async function encrypt(key, text) {
+  const buf = await crypto.subtle.encrypt({ name: "RSA-OAEP" }, key, new TextEncoder().encode(text));
+  return btoa(String.fromCharCode(...new Uint8Array(buf)));
+}
+
+// ------------------------------------------------------------------ Atividade
+async function viewActivity() {
+  const stores = await q(sb.from("stores").select("slug, config").order("slug"));
+  const names = Object.fromEntries(stores.map((s) => [s.slug, s.config.name]));
+  const wrap = document.createElement("section");
+  wrap.innerHTML = `<div class="bar"><h2 class="grow">Atividade</h2>
+    <label class="small muted" for="filter">Loja</label>
+    <select id="filter" class="btn"><option value="">Todas</option>${stores.map((s) => `<option value="${esc(s.slug)}">${esc(s.config.name)}</option>`).join("")}</select></div>
+    <div class="panel scroll"><table><thead><tr><th>Quando</th><th>Loja</th><th>Cliente</th><th class="hide-sm">Assunto</th><th>Tipo</th><th>O que aconteceu</th></tr></thead><tbody></tbody></table></div>
+    <p class="muted small">Os últimos 100 emails tratados. Carrega num para ver a conversa e a resposta.</p>`;
+  const tbody = wrap.querySelector("tbody");
+  const load = async () => {
+    let req = sb.from("messages").select("store, message_id, thread_id, state, action, category, sender, subject, summary, customer_text, claimed_at").order("claimed_at", { ascending: false }).limit(100);
+    const f = wrap.querySelector("#filter").value;
+    if (f) req = req.eq("store", f);
+    const rows = await q(req);
+    tbody.innerHTML = rows.length ? "" : `<tr><td colspan="6" class="muted">Ainda não há emails tratados.</td></tr>`;
+    for (const m of rows) {
+      const [label, tone] = m.state === "processing" ? ["A meio (ficou preso)", "red"] : m.state === "alert_failed" ? ["Alerta por enviar", "red"] : (ACTION[m.action] || [m.action || "", ""]);
+      const tr = document.createElement("tr");
+      tr.className = "click"; tr.tabIndex = 0;
+      tr.innerHTML = `<td>${esc(fmtDate(m.claimed_at))}</td><td>${esc(names[m.store] || m.store)}</td><td>${esc(m.sender)}</td>
+        <td class="hide-sm">${esc(m.subject)}</td><td>${esc(CATEGORY[m.category] || m.category || "")}</td>
+        <td>${label ? `<span class="chip ${tone}">${esc(label)}</span>` : ""}</td>`;
+      const open = () => toggleDetail(tr, m);
+      tr.onclick = open; tr.onkeydown = (e) => { if (e.key === "Enter") open(); };
+      tbody.append(tr);
+    }
+  };
+  wrap.querySelector("#filter").onchange = () => load().catch(fail);
+  await load();
+  return wrap;
+}
+
+async function toggleDetail(tr, m) {
+  if (tr.nextElementSibling?.classList.contains("detail")) { tr.nextElementSibling.remove(); return; }
+  const td = document.createElement("td");
+  td.colSpan = 6;
+  const row = document.createElement("tr");
+  row.className = "detail"; row.append(td);
+  tr.after(row);
+  td.innerHTML = `<p class="muted">A carregar…</p>`;
+  try {
+    const out = m.thread_id ? await q(sb.from("outgoing").select("kind, created_at, body").eq("store", m.store).eq("thread_id", m.thread_id).gte("created_at", m.claimed_at).order("created_at").limit(5)) : [];
+    td.innerHTML = `<div class="thread">
+      ${m.summary ? `<p><b>Resumo:</b> ${esc(m.summary)}</p>` : ""}
+      <div class="msg client"><b>Cliente, ${esc(fmtDate(m.claimed_at))}</b>${esc(m.customer_text || "(texto não guardado)")}</div>
+      ${out.map((o) => `<div class="msg ${KIND[o.kind]?.[1] || ""}"><b>${esc(KIND[o.kind]?.[0] || o.kind)}, ${esc(fmtDate(o.created_at))}</b>${esc(o.body || "(sem texto guardado)")}</div>`).join("")}
+      ${!out.length ? `<p class="muted small">Sem resposta da app nesta conversa (passada para ti ou ignorada).</p>` : ""}
+    </div>`;
+  } catch (e) { td.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+}
+
+// ------------------------------------------------------------------ Casos
+async function viewCases() {
+  const [threads, cases, offers, stores] = await Promise.all([
+    q(sb.from("threads").select("store, thread_id").eq("status", "waiting_goncalo")),
+    q(sb.from("cases").select("store, thread_id, created_at, case_json").order("created_at", { ascending: false }).limit(500)),
+    q(sb.from("accepted_offers").select("*").order("id", { ascending: false }).limit(20)),
+    q(sb.from("stores").select("slug, config")),
+  ]);
+  const names = Object.fromEntries(stores.map((s) => [s.slug, s.config.name]));
+  const latest = new Map();
+  for (const c of cases) { const k = c.store + "|" + c.thread_id; if (!latest.has(k)) latest.set(k, c); }
+  const open = threads.map((t) => latest.get(t.store + "|" + t.thread_id)).filter(Boolean)
+    .sort((a, b) => (JSON.parse(b.case_json).urgent - JSON.parse(a.case_json).urgent) || a.created_at.localeCompare(b.created_at));
+  const wrap = document.createElement("section");
+  wrap.innerHTML = `<div class="bar"><h2 class="grow">Casos à espera de ti</h2></div>
+    <div class="cases">${open.length ? open.map((c) => {
+      const k = JSON.parse(c.case_json);
+      return `<article class="panel case">
+        <h3>${k.urgent ? `<span class="chip red">Urgente</span> ` : ""}${esc(k.customer_name)}, ${esc(k.order_name || "sem encomenda")}${k.order_total ? ` (${esc(k.order_total)})` : ""}</h3>
+        <div class="muted small">${esc(names[c.store] || c.store)}. ${esc(CATEGORY[k.category] || k.category)}. Desde ${esc(fmtDate(c.created_at))}. ${esc(k.customer_email)}</div>
+        <p>${esc(k.summary)}</p>
+        <p class="todo"><b>O que fazer:</b> ${esc(k.todo)}${k.has_draft ? " Há um rascunho pronto na conversa, no Gmail da loja." : ""}</p>
+        <p class="muted small">Quando resolveres, põe a etiqueta CS/Fechado na conversa no Gmail da loja.</p>
+      </article>`;
+    }).join("") : `<div class="panel empty">Nenhum caso à espera. Os casos novos aparecem aqui e no email das 9h.</div>`}</div>
+    ${offers.length ? `<div class="bar" style="margin-top:28px"><h2>Ofertas aceites (fazer o reembolso no Shopify)</h2></div>
+      <div class="panel scroll"><table><thead><tr><th>Quando</th><th>Loja</th><th>Encomenda</th><th>Cliente</th><th class="num">Desconto</th><th class="num">Valor</th></tr></thead><tbody>
+      ${offers.map((o) => `<tr><td>${esc(fmtDate(o.created_at))}</td><td>${esc(names[o.store] || o.store)}</td><td>${esc(o.order_name)}</td><td>${esc(o.customer_email)}</td><td class="num">${o.pct} %</td><td class="num">${esc(o.amount)} ${esc(o.currency)}</td></tr>`).join("")}
+      </tbody></table></div>` : ""}`;
+  return wrap;
+}
+
+// ------------------------------------------------------------------ Faturação
+function lisbonMonthUtc(year, month) {
+  const at = (y, m) => {
+    const guess = new Date(Date.UTC(y, m - 1, 1));
+    const off = new Intl.DateTimeFormat("en", { timeZone: TZ, timeZoneName: "shortOffset" }).formatToParts(guess).find((p) => p.type === "timeZoneName").value;
+    const h = Number((off.match(/GMT([+-]\d+)?/) || [])[1] || 0);
+    return new Date(guess.getTime() - h * 3600000).toISOString().replace("Z", "+00:00");
+  };
+  return [at(year, month), month === 12 ? at(year + 1, 1) : at(year, month + 1)];
+}
+
+async function viewBilling() {
+  const today = new Date(new Date().toLocaleString("en-US", { timeZone: TZ }));
+  const wrap = document.createElement("section");
+  wrap.innerHTML = `<div class="bar"><h2 class="grow">Faturação</h2><label class="small muted" for="month">Mês</label>
+    <input id="month" class="btn" type="month" value="${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}"></div>
+    <div class="panel scroll"><table><thead><tr><th>Loja</th><th>Plano</th><th class="num">Emails enviados</th><th class="num">Casos</th><th class="num">A cobrar</th></tr></thead><tbody></tbody></table></div>
+    <p class="muted small">Rascunhos não contam. Cada conversa passada para ti conta como um caso por mês. O setup cobra-se à parte. No dia 1 chega por email o mês anterior.</p>`;
+  const tbody = wrap.querySelector("tbody");
+  const load = async () => {
+    const [y, m] = wrap.querySelector("#month").value.split("-").map(Number);
+    const [start, end] = lisbonMonthUtc(y, m);
+    const [stores, [plansRow]] = await Promise.all([q(sb.from("stores").select("slug, config").order("slug")), q(sb.from("settings").select("value").eq("key", "plans"))]);
+    const plans = plansRow?.value || {};
+    let total = 0;
+    const rows = await Promise.all(stores.map(async (s) => {
+      const [sent, caseRows] = await Promise.all([
+        q(sb.from("outgoing").select("*", { count: "exact", head: true }).eq("store", s.slug).eq("kind", "sent").gte("created_at", start).lt("created_at", end)),
+        q(sb.from("cases").select("thread_id").eq("store", s.slug).gte("created_at", start).lt("created_at", end)),
+      ]);
+      const ncases = new Set(caseRows.map((r) => r.thread_id)).size;
+      const plan = plans[s.config.billing_plan] || { email: 0, case: 0 };
+      const pe = Number(s.config.price_per_email ?? plan.email), pc = Number(s.config.price_per_case ?? plan.case);
+      const amount = Math.round((sent * pe + ncases * pc) * 100) / 100;
+      total += amount;
+      return `<tr><td>${esc(s.config.name)}</td><td>${esc(s.config.billing_plan)} <span class="muted small">(${eur(pe)} por email, ${eur(pc)} por caso)</span></td>
+        <td class="num">${sent}</td><td class="num">${ncases}</td><td class="num"><b>${eur(amount)}</b></td></tr>`;
+    }));
+    tbody.innerHTML = rows.join("") + (stores.length ? `<tr><td colspan="4"><b>Total</b></td><td class="num"><b>${eur(total)}</b></td></tr>` : `<tr><td colspan="5" class="muted">Ainda não há lojas.</td></tr>`);
+  };
+  wrap.querySelector("#month").onchange = () => load().catch(fail);
+  await load();
+  return wrap;
+}
+
+start().catch((e) => { app.innerHTML = ""; fail(e); });
+</script>
+</body>
+</html>
