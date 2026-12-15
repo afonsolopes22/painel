@@ -507,7 +507,7 @@ async function viewActivity() {
     const rows = await q(req);
     tbody.innerHTML = rows.length ? "" : `<tr><td colspan="6" class="muted">Ainda não há emails tratados.</td></tr>`;
     for (const m of rows) {
-      const [label, tone] = m.state === "processing" ? ["A meio (ficou preso)", "red"] : m.state === "alert_failed" ? ["Alerta por enviar", "red"] : (ACTION[m.action] || [m.action || "", ""]);
+      const [label, tone] = m.state === "processing" ? (Date.now() - new Date(m.claimed_at) < 15 * 60000 ? ["A tratar…", "amber"] : ["A meio (ficou preso)", "red"]) : m.state === "alert_failed" ? ["Alerta por enviar", "red"] : (ACTION[m.action] || [m.action || "", ""]);
       const tr = document.createElement("tr");
       tr.className = "click"; tr.tabIndex = 0;
       tr.innerHTML = `<td>${esc(fmtDate(m.claimed_at))}</td><td>${esc(names[m.store] || m.store)}</td><td>${esc(m.sender)}</td>
