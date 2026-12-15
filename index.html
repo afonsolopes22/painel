@@ -181,7 +181,7 @@ const ACTION = {
   enviar: ["Resposta feita", "teal"], escalar: ["Passado para ti", "amber"], escalar_urgente: ["Urgente", "red"],
   waiting_update_draft: ["Rascunho atualizado", "amber"], ignorar: ["Ignorado", ""],
 };
-const KIND = { sent: ["Enviado ao cliente", "sent"], draft: ["Rascunho no Gmail", "draft"], draft_deleted: ["Rascunho substituído", "draft"] };
+const KIND = { sent: ["Enviado ao cliente", "sent"], draft: ["Rascunho no Gmail", "draft"], draft_deleted: ["Rascunho substituído", "draft"], draft_sent: ["Rascunho enviado por ti", "sent"], sent_manual: ["Enviado por ti", "sent"] };
 
 // ------------------------------------------------------------------ entrada
 async function start() {
@@ -601,7 +601,7 @@ async function viewBilling() {
   wrap.innerHTML = `<div class="bar"><h2 class="grow">Faturação</h2><label class="small muted" for="month">Mês</label>
     <input id="month" class="btn" type="month" value="${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}"></div>
     <div class="panel scroll"><table class="bill"><thead><tr><th>Cliente / loja</th><th>Plano</th><th class="num">Emails enviados</th><th class="num">Casos</th><th class="num">A cobrar</th></tr></thead><tbody></tbody></table></div>
-    <p class="muted small">Carrega num cliente para ver as lojas dele. Rascunhos não contam. Cada conversa passada para ti conta como um caso por mês. O setup cobra-se à parte. No dia 1 chega por email o mês anterior.</p>`;
+    <p class="muted small">Carrega num cliente para ver as lojas dele. Contam os emails enviados pelo programa e os rascunhos que enviaste do Gmail. Rascunhos por enviar não contam. Cada conversa passada para ti conta como um caso por mês. O setup cobra-se à parte. No dia 1 chega por email o mês anterior.</p>`;
   const tbody = wrap.querySelector("tbody");
   const open = new Set();
   const load = async () => {
@@ -611,7 +611,7 @@ async function viewBilling() {
     const plans = plansRow?.value || {};
     const bills = await Promise.all(stores.map(async (s) => {
       const [sent, caseRows] = await Promise.all([
-        q(sb.from("outgoing").select("*", { count: "exact", head: true }).eq("store", s.slug).eq("kind", "sent").gte("created_at", start).lt("created_at", end)),
+        q(sb.from("outgoing").select("*", { count: "exact", head: true }).eq("store", s.slug).in("kind", ["sent", "sent_manual"]).gte("created_at", start).lt("created_at", end)),
         q(sb.from("cases").select("thread_id").eq("store", s.slug).gte("created_at", start).lt("created_at", end)),
       ]);
       const ncases = new Set(caseRows.map((r) => r.thread_id)).size;
