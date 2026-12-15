@@ -78,6 +78,10 @@
   tr.detail td { background: #F8FAF9; }
   .scroll { overflow-x: auto; }
   .num { text-align: right; }
+  table.bill tr.sub td:first-child { padding-left: 32px; }
+  table.bill tr.sub td { color: var(--muted); }
+  table.bill tr.client td { border-top: 1px solid var(--line); }
+  table.bill .caret { display: inline-block; width: 1em; color: var(--teal); }
   .thread { display: grid; gap: 10px; max-width: 76ch; }
   .msg { border-left: 3px solid var(--line); padding: 2px 0 2px 12px; white-space: pre-wrap; word-break: break-word; }
   .msg.client { border-color: var(--muted); }
@@ -275,6 +279,7 @@ async function viewStores() {
     <button class="btn primary" id="new-store">Nova loja</button></div>
     <div class="stores" id="store-list"></div>`;
   const list = wrap.querySelector("#store-list");
+  window._clients = stores.map((s) => s.config.client_name);
   if (!stores.length) list.innerHTML = `<div class="panel empty">Ainda não há lojas. Carrega em <b>Nova loja</b> para ligar a primeira.</div>`;
   for (const s of stores) {
     const c = s.config, sec = secrets.filter((x) => x.slug === s.slug).map((x) => x.name);
@@ -286,7 +291,7 @@ async function viewStores() {
     el.className = "panel store";
     el.innerHTML = `<div>
         <h3>${esc(c.name)}</h3>
-        <div class="meta">${esc(c.email)}. ${esc(c.shopify_domain)}. Plano ${esc(c.billing_plan)}.</div>
+        <div class="meta">${c.client_name ? `Cliente ${esc(c.client_name)}. ` : ""}${esc(c.email)}. ${esc(c.shopify_domain)}. Plano ${esc(c.billing_plan)}.</div>
         <div class="chips">
           ${isPaused ? `<span class="chip amber">Pausada</span>` : ""}
           ${problem ? `<span class="chip red" title="${esc(problem.error)}">Não liga à Shopify desde ${esc(fmtDate(problem.since))}</span>` : ""}
@@ -385,7 +390,9 @@ const FIELDS = [
     ["next_order_code_25", "Código de desconto de 25 %", "O código que o cliente escreve no checkout (ex.: LUNA25). Cria-o no Shopify se não existir.", { required: true }],
     ["returns_policy_url", "Link da política de devolução", "", { required: true, type: "url", placeholder: "https://…" }],
   ]],
-  ["Plano", [
+  ["Cliente e plano", [
+    ["client_name", "Cliente", "O dono da loja. Lojas com o mesmo cliente aparecem juntas na faturação. Vazio = usa o nome da loja.", { list: "clients" }],
+    ["client_email", "Email de faturação do cliente", "Para onde vai a conta do mês (opcional).", { type: "email" }],
     ["billing_plan", "Plano", "", { select: [["fundador", "Fundador"], ["normal", "Normal"]] }],
   ]],
 ];
@@ -409,6 +416,7 @@ async function showForm(store, have, allSecrets) {
         } else input = `<input id="f-${key}" name="${key}" type="${o.type || "text"}" value="${esc(value)}"${o.required ? " required" : ""}${o.pattern ? ` pattern="${o.pattern}"` : ""}${o.min !== undefined ? ` min="${o.min}"` : ""}${o.list ? ` list="${o.list}"` : ""} placeholder="${esc(o.placeholder || " ")}">`;
         return `<div class="field"><label for="f-${key}">${label}</label>${input}${help ? `<span class="help">${help}</span>` : ""}</div>`;
       }).join("")}</fieldset>`).join("")}
+      <datalist id="clients">${[...new Set((window._clients || []).filter(Boolean))].map((n) => `<option value="${esc(n)}">`).join("")}</datalist>
       <datalist id="langs"><option value="en"><option value="fi"><option value="pt-PT"><option value="de"><option value="cs"><option value="it"><option value="es"><option value="fr"><option value="nl"><option value="sv"></datalist>
       <p class="muted small">As passwords são encriptadas neste browser antes de sair. Depois de guardadas, só o servidor as consegue ler.</p>
       <div class="bar"><button class="btn primary" type="submit">${creating ? "Guardar e testar ligação" : "Guardar alterações"}</button>
@@ -449,6 +457,8 @@ async function showForm(store, have, allSecrets) {
     for (const [, fields] of FIELDS) for (const [k, , , o] of fields) if (!o.secret && k !== "slug") config[k] = data[k]?.trim?.() ?? data[k];
     config.return_days = Number(config.return_days);
     config.email = config.email.toLowerCase();
+    for (const k of ["client_name", "client_email"]) if (!config[k]) delete config[k];
+    if (config.client_email) config.client_email = config.client_email.toLowerCase();
     const button = form.querySelector('[type="submit"]');
     button.disabled = true;
     msg.className = "muted"; msg.textContent = "A guardar…";
@@ -590,16 +600,16 @@ async function viewBilling() {
   const wrap = document.createElement("section");
   wrap.innerHTML = `<div class="bar"><h2 class="grow">Faturação</h2><label class="small muted" for="month">Mês</label>
     <input id="month" class="btn" type="month" value="${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}"></div>
-    <div class="panel scroll"><table><thead><tr><th>Loja</th><th>Plano</th><th class="num">Emails enviados</th><th class="num">Casos</th><th class="num">A cobrar</th></tr></thead><tbody></tbody></table></div>
-    <p class="muted small">Rascunhos não contam. Cada conversa passada para ti conta como um caso por mês. O setup cobra-se à parte. No dia 1 chega por email o mês anterior.</p>`;
+    <div class="panel scroll"><table class="bill"><thead><tr><th>Cliente / loja</th><th>Plano</th><th class="num">Emails enviados</th><th class="num">Casos</th><th class="num">A cobrar</th></tr></thead><tbody></tbody></table></div>
+    <p class="muted small">Carrega num cliente para ver as lojas dele. Rascunhos não contam. Cada conversa passada para ti conta como um caso por mês. O setup cobra-se à parte. No dia 1 chega por email o mês anterior.</p>`;
   const tbody = wrap.querySelector("tbody");
+  const open = new Set();
   const load = async () => {
     const [y, m] = wrap.querySelector("#month").value.split("-").map(Number);
     const [start, end] = lisbonMonthUtc(y, m);
     const [stores, [plansRow]] = await Promise.all([q(sb.from("stores").select("slug, config").order("slug")), q(sb.from("settings").select("value").eq("key", "plans"))]);
     const plans = plansRow?.value || {};
-    let total = 0;
-    const rows = await Promise.all(stores.map(async (s) => {
+    const bills = await Promise.all(stores.map(async (s) => {
       const [sent, caseRows] = await Promise.all([
         q(sb.from("outgoing").select("*", { count: "exact", head: true }).eq("store", s.slug).eq("kind", "sent").gte("created_at", start).lt("created_at", end)),
         q(sb.from("cases").select("thread_id").eq("store", s.slug).gte("created_at", start).lt("created_at", end)),
@@ -607,12 +617,29 @@ async function viewBilling() {
       const ncases = new Set(caseRows.map((r) => r.thread_id)).size;
       const plan = plans[s.config.billing_plan] || { email: 0, case: 0 };
       const pe = Number(s.config.price_per_email ?? plan.email), pc = Number(s.config.price_per_case ?? plan.case);
-      const amount = Math.round((sent * pe + ncases * pc) * 100) / 100;
-      total += amount;
-      return `<tr><td>${esc(s.config.name)}</td><td>${esc(s.config.billing_plan)} <span class="muted small">(${eur(pe)} por email, ${eur(pc)} por caso)</span></td>
-        <td class="num">${sent}</td><td class="num">${ncases}</td><td class="num"><b>${eur(amount)}</b></td></tr>`;
+      return { s, sent, ncases, pe, pc, amount: Math.round((sent * pe + ncases * pc) * 100) / 100, client: (s.config.client_name || "").trim() || s.config.name };
     }));
-    tbody.innerHTML = rows.join("") + (stores.length ? `<tr><td colspan="4"><b>Total</b></td><td class="num"><b>${eur(total)}</b></td></tr>` : `<tr><td colspan="5" class="muted">Ainda não há lojas.</td></tr>`);
+    const groups = new Map();
+    for (const b of bills) groups.set(b.client, [...(groups.get(b.client) || []), b]);
+    const sorted = [...groups.entries()].sort(([a], [b]) => a.localeCompare(b, "pt"));
+    const total = bills.reduce((t, b) => t + b.amount, 0);
+    const sum = (bs, k) => bs.reduce((t, b) => t + b[k], 0);
+    tbody.innerHTML = sorted.map(([client, bs]) => {
+      const isOpen = open.has(client);
+      return `<tr class="click client" data-client="${esc(client)}" aria-expanded="${isOpen}">
+          <td><span class="caret">${isOpen ? "▾" : "▸"}</span> <b>${esc(client)}</b> <span class="muted small">${bs.length} ${bs.length === 1 ? "loja" : "lojas"}</span></td><td></td>
+          <td class="num">${sum(bs, "sent")}</td><td class="num">${sum(bs, "ncases")}</td><td class="num"><b>${eur(Math.round(sum(bs, "amount") * 100) / 100)}</b></td></tr>` +
+        bs.map((b) => `<tr class="sub"${isOpen ? "" : " hidden"}><td>${esc(b.s.config.name)}</td><td>${esc(b.s.config.billing_plan)} <span class="muted small">(${eur(b.pe)} por email, ${eur(b.pc)} por caso)</span></td>
+          <td class="num">${b.sent}</td><td class="num">${b.ncases}</td><td class="num">${eur(b.amount)}</td></tr>`).join("");
+    }).join("") + (stores.length ? `<tr class="total"><td colspan="4"><b>Total</b></td><td class="num"><b>${eur(Math.round(total * 100) / 100)}</b></td></tr>` : `<tr><td colspan="5" class="muted">Ainda não há lojas.</td></tr>`);
+    tbody.querySelectorAll("tr.client").forEach((tr) => tr.onclick = () => {
+      const c = tr.dataset.client;
+      open.has(c) ? open.delete(c) : open.add(c);
+      const isOpen = open.has(c);
+      tr.setAttribute("aria-expanded", isOpen);
+      tr.querySelector(".caret").textContent = isOpen ? "▾" : "▸";
+      for (let n = tr.nextElementSibling; n && n.classList.contains("sub"); n = n.nextElementSibling) n.hidden = !isOpen;
+    });
   };
   wrap.querySelector("#month").onchange = () => load().catch(fail);
   await load();
