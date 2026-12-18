@@ -566,21 +566,42 @@ async function viewCases() {
   const open = threads.map((t) => latest.get(t.store + "|" + t.thread_id)).filter(Boolean)
     .sort((a, b) => (JSON.parse(b.case_json).urgent - JSON.parse(a.case_json).urgent) || a.created_at.localeCompare(b.created_at));
   const wrap = document.createElement("section");
-  wrap.innerHTML = `<div class="bar"><h2 class="grow">Casos à espera de ti</h2></div>
+  wrap.innerHTML = `<div class="bar"><h2 class="grow">Casos à espera de ti</h2>${open.length > 1 ? `<button class="btn" id="close-selected" disabled>Marcar selecionados como resolvidos</button>` : ""}</div>
     <div class="cases">${open.length ? open.map((c) => {
       const k = JSON.parse(c.case_json);
-      return `<article class="panel case">
+      return `<article class="panel case" data-store="${esc(c.store)}" data-thread="${esc(c.thread_id)}">
+        <div class="bar"><label class="small muted"><input type="checkbox" class="pick"> Selecionar</label><span class="grow"></span>
+          <button class="btn close-case">Marcar como resolvido</button></div>
         <h3>${k.urgent ? `<span class="chip red">Urgente</span> ` : ""}${esc(k.customer_name)}, ${esc(k.order_name || "sem encomenda")}${k.order_total ? ` (${esc(k.order_total)})` : ""}</h3>
         <div class="muted small">${esc(names[c.store] || c.store)}. ${esc(CATEGORY[k.category] || k.category)}. Desde ${esc(fmtDate(c.created_at))}. ${esc(k.customer_email)}</div>
         <p>${esc(k.summary)}</p>
         <p class="todo"><b>O que fazer:</b> ${esc(k.todo)}${k.has_draft ? " Há um rascunho pronto na conversa, no Gmail da loja." : ""}</p>
-        <p class="muted small">Quando resolveres, põe a etiqueta CS/Fechado na conversa no Gmail da loja.</p>
+        <p class="muted small">Quando resolveres, carrega em <b>Marcar como resolvido</b> (ou põe a etiqueta CS/Fechado na conversa no Gmail da loja). Se o cliente voltar a escrever, o caso volta a ser tratado.</p>
       </article>`;
     }).join("") : `<div class="panel empty">Nenhum caso à espera. Os casos novos aparecem aqui e no email das 9h.</div>`}</div>
     ${offers.length ? `<div class="bar" style="margin-top:28px"><h2>Ofertas aceites (fazer o reembolso no Shopify)</h2></div>
       <div class="panel scroll"><table><thead><tr><th>Quando</th><th>Loja</th><th>Encomenda</th><th>Cliente</th><th class="num">Desconto</th><th class="num">Valor</th></tr></thead><tbody>
       ${offers.map((o) => `<tr><td>${esc(fmtDate(o.created_at))}</td><td>${esc(names[o.store] || o.store)}</td><td>${esc(o.order_name)}</td><td>${esc(o.customer_email)}</td><td class="num">${o.pct} %</td><td class="num">${esc(o.amount)} ${esc(o.currency)}</td></tr>`).join("")}
       </tbody></table></div>` : ""}`;
+  const closeCases = async (arts) => {
+    for (const a of arts) {
+      await q(sb.from("threads").update({ status: "closed" }).eq("store", a.dataset.store).eq("thread_id", a.dataset.thread));
+      a.remove();
+    }
+    if (!wrap.querySelector("article.case")) render();
+  };
+  wrap.querySelectorAll(".close-case").forEach((b) => b.onclick = () => {
+    b.disabled = true; b.textContent = "A fechar…";
+    closeCases([b.closest("article")]).catch((e) => { b.disabled = false; b.textContent = "Marcar como resolvido"; fail(e); });
+  });
+  const sel = wrap.querySelector("#close-selected");
+  wrap.querySelectorAll(".pick").forEach((cb) => cb.onchange = () => { if (sel) sel.disabled = !wrap.querySelector(".pick:checked"); });
+  if (sel) sel.onclick = () => {
+    const arts = [...wrap.querySelectorAll(".pick:checked")].map((cb) => cb.closest("article"));
+    if (!confirm(`Marcar ${arts.length} ${arts.length === 1 ? "caso" : "casos"} como resolvido${arts.length === 1 ? "" : "s"}?`)) return;
+    sel.disabled = true;
+    closeCases(arts).catch(fail);
+  };
   return wrap;
 }
 
