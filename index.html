@@ -101,7 +101,7 @@
   .field { display: grid; gap: 4px; }
   .field label { font-weight: 500; }
   .field .help { color: var(--muted); font-size: 13px; }
-  .field input, .field select { border: 1px solid var(--line); border-radius: var(--r-sm); padding: 8px 10px; background: #fff; width: 100%; }
+  .field input, .field select, .field textarea { border: 1px solid var(--line); border-radius: var(--r-sm); padding: 8px 10px; background: #fff; width: 100%; }
   .field input:invalid:not(:placeholder-shown) { border-color: var(--red); }
   .two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
   .err { color: var(--red); font-weight: 500; }
@@ -389,6 +389,7 @@ const FIELDS = [
     ["return_days", "Dias para devolução", "", { required: true, type: "number", min: 0 }],
     ["next_order_code_25", "Código de desconto de 25 %", "O código que o cliente escreve no checkout (ex.: LUNA25). Cria-o no Shopify se não existir.", { required: true }],
     ["returns_policy_url", "Link da política de devolução", "", { required: true, type: "url", placeholder: "https://…" }],
+    ["return_address", "Morada de devolução (fornecedor)", "Para onde o cliente envia as devoluções. Entra sozinha nos rascunhos de devolução; tu revês antes de enviar. Vazio = o rascunho fica com [MORADA DE DEVOLUÇÃO] para preencheres.", { textarea: true, placeholder: "Nome\nRua e número\nCódigo postal, cidade\nPaís" }],
   ]],
   ["Cliente e plano", [
     ["client_name", "Cliente", "O dono da loja. Lojas com o mesmo cliente aparecem juntas na faturação. Vazio = usa o nome da loja.", { list: "clients" }],
@@ -410,6 +411,7 @@ async function showForm(store, have, allSecrets) {
         const value = key === "slug" ? "" : (c[key] ?? "");
         let input;
         if (o.select) input = `<select id="f-${key}" name="${key}">${o.select.map(([v, t]) => `<option value="${v}"${v === value ? " selected" : ""}>${t}</option>`).join("")}</select>`;
+        else if (o.textarea) input = `<textarea id="f-${key}" name="${key}" rows="4" placeholder="${esc(o.placeholder || "")}">${esc(value)}</textarea>`;
         else if (o.secret) {
           const when = secretDate(key);
           input = `<input id="f-${key}" name="${key}" type="password" autocomplete="off" placeholder="${when ? "Guardada em " + esc(fmtDate(when)) + ". Deixa vazio para manter." : "Ainda não definida"}">`;
@@ -457,7 +459,7 @@ async function showForm(store, have, allSecrets) {
     for (const [, fields] of FIELDS) for (const [k, , , o] of fields) if (!o.secret && k !== "slug") config[k] = data[k]?.trim?.() ?? data[k];
     config.return_days = Number(config.return_days);
     config.email = config.email.toLowerCase();
-    for (const k of ["client_name", "client_email"]) if (!config[k]) delete config[k];
+    for (const k of ["client_name", "client_email", "return_address"]) if (!config[k]?.trim?.()) delete config[k];
     if (config.client_email) config.client_email = config.client_email.toLowerCase();
     const button = form.querySelector('[type="submit"]');
     button.disabled = true;
