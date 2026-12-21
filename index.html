@@ -148,6 +148,7 @@ const sb = CFG.supabaseUrl ? createClient(CFG.supabaseUrl, CFG.supabaseAnonKey) 
 const TZ = "Europe/Lisbon";
 let me = null;        // email com login
 let view = "lojas";
+let role = null; // "admin" ou "staff"
 
 // ------------------------------------------------------------------ utilitários
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -192,15 +193,21 @@ async function start() {
   const { data: { session } } = await sb.auth.getSession();
   if (!session) return showLogin();
   me = session.user.email;
-  const isAdmin = await q(sb.rpc("is_admin"));
-  if (!isAdmin) {
+  role = await q(sb.rpc("my_role"));
+  if (!role) {
     app.innerHTML = `<div class="panel login"><h1>Sem acesso</h1><p>O email <b>${esc(me)}</b> ainda não está autorizado.</p>
-      <p class="muted">No servidor: <code>cs-agency admin-autorizar ${esc(me)}</code></p><button class="btn" id="out">Sair</button></div>`;
+      <p class="muted">Pede ao Gonçalo para te dar acesso em Lojas → Funcionários.</p><button class="btn" id="out">Sair</button></div>`;
     document.getElementById("out").onclick = logout;
     return;
   }
   document.getElementById("top").hidden = false;
   document.getElementById("who-email").textContent = me;
+  if (role === "staff") {
+    // Funcionário: só Casos e Atividade das lojas dele (a base de dados já filtra o resto).
+    document.querySelectorAll('nav button[data-view="lojas"], nav button[data-view="faturacao"]').forEach((b) => b.remove());
+    view = "casos";
+    document.querySelectorAll("nav button").forEach((x) => x.toggleAttribute("aria-current", x.dataset.view === view));
+  }
   render();
 }
 
@@ -322,7 +329,49 @@ async function viewStores() {
   }
   wrap.querySelector("#new-store").onclick = () => showForm(null, [], secrets);
   wrap.querySelector("#pause-all").onclick = () => setPaused("*", !paused.has("*"));
+  wrap.append(await staffSection(stores));
   return wrap;
+}
+
+// ------------------------------------------------------------------ Funcionários
+async function staffSection(stores) {
+  const staff = await q(sb.from("staff").select("email, stores").order("email"));
+  const names = Object.fromEntries(stores.map((s) => [s.slug, s.config.name]));
+  const sec = document.createElement("section");
+  sec.innerHTML = `<div class="bar"><h2 class="grow">Funcionários</h2></div>
+    <p class="muted small">Um funcionário entra com o email dele e só vê os Casos e a Atividade das lojas que escolheres. Pode marcar casos como resolvidos. Não vê lojas, passwords nem faturação, e os avisos continuam a ir só para ti.</p>
+    <div class="panel">
+      ${staff.length ? `<table><tbody>${staff.map((f) => `<tr><td><b>${esc(f.email)}</b></td>
+        <td class="muted">${f.stores.length ? f.stores.map((s) => esc(names[s] || s)).join(", ") : "Nenhuma loja"}</td>
+        <td class="num"><button class="btn" data-edit="${esc(f.email)}">Mudar lojas</button> <button class="btn" data-del="${esc(f.email)}">Remover</button></td></tr>`).join("")}</tbody></table>`
+        : `<p class="muted">Ainda não há funcionários.</p>`}
+      <form id="staff-form" class="field">
+        <label for="staff-email">Email do funcionário</label>
+        <input id="staff-email" type="email" required placeholder="nome@exemplo.com">
+        <fieldset><legend class="small muted">Lojas que pode ver</legend>
+          ${stores.map((s) => `<label class="small"><input type="checkbox" name="st" value="${esc(s.slug)}"> ${esc(s.config.name)}</label>`).join("<br>")}
+        </fieldset>
+        <button class="btn primary" type="submit">Guardar funcionário</button>
+      </form>
+    </div>`;
+  const form = sec.querySelector("#staff-form");
+  sec.querySelectorAll("[data-edit]").forEach((b) => b.onclick = () => {
+    const f = staff.find((x) => x.email === b.dataset.edit);
+    form.querySelector("#staff-email").value = f.email;
+    form.querySelectorAll('[name="st"]').forEach((cb) => cb.checked = f.stores.includes(cb.value));
+    form.scrollIntoView({ behavior: "smooth", block: "center" });
+  });
+  sec.querySelectorAll("[data-del]").forEach((b) => b.onclick = async () => {
+    if (!confirm(`Remover o acesso de ${b.dataset.del}?`)) return;
+    try { await q(sb.from("staff").delete().eq("email", b.dataset.del)); render(); } catch (e) { fail(e); }
+  });
+  form.onsubmit = async (ev) => {
+    ev.preventDefault();
+    const email = form.querySelector("#staff-email").value.trim().toLowerCase();
+    const chosen = [...form.querySelectorAll('[name="st"]:checked')].map((cb) => cb.value);
+    try { await q(sb.from("staff").upsert({ email, stores: chosen })); render(); } catch (e) { fail(e); }
+  };
+  return sec;
 }
 
 function jobHtml(job) {
