@@ -395,6 +395,7 @@ const FIELDS = [
     ["client_name", "Cliente", "O dono da loja. Lojas com o mesmo cliente aparecem juntas na faturação. Vazio = usa o nome da loja.", { list: "clients" }],
     ["client_email", "Email de faturação do cliente", "Para onde vai a conta do mês (opcional).", { type: "email" }],
     ["billing_plan", "Plano", "", { select: [["fundador", "Fundador"], ["normal", "Normal"]] }],
+    ["billing_from", "Faturar a partir de", "Antes deste dia é período de teste e não conta na faturação. Vazio = conta tudo.", { type: "date" }],
   ]],
 ];
 
@@ -459,7 +460,7 @@ async function showForm(store, have, allSecrets) {
     for (const [, fields] of FIELDS) for (const [k, , , o] of fields) if (!o.secret && k !== "slug") config[k] = data[k]?.trim?.() ?? data[k];
     config.return_days = Number(config.return_days);
     config.email = config.email.toLowerCase();
-    for (const k of ["client_name", "client_email", "return_address"]) if (!config[k]?.trim?.()) delete config[k];
+    for (const k of ["client_name", "client_email", "return_address", "billing_from"]) if (!config[k]?.trim?.()) delete config[k];
     if (config.client_email) config.client_email = config.client_email.toLowerCase();
     const button = form.querySelector('[type="submit"]');
     button.disabled = true;
@@ -609,13 +610,17 @@ async function viewCases() {
 
 // ------------------------------------------------------------------ Faturação
 function lisbonMonthUtc(year, month) {
-  const at = (y, m) => {
-    const guess = new Date(Date.UTC(y, m - 1, 1));
+  return [lisbonDayUtc(year, month, 1), month === 12 ? lisbonDayUtc(year + 1, 1, 1) : lisbonDayUtc(year, month + 1, 1)];
+}
+
+// Meia-noite de Lisboa desse dia, em UTC (formato igual ao da BD, para comparar como texto).
+function lisbonDayUtc(y, m, d) {
+  {
+    const guess = new Date(Date.UTC(y, m - 1, d));
     const off = new Intl.DateTimeFormat("en", { timeZone: TZ, timeZoneName: "shortOffset" }).formatToParts(guess).find((p) => p.type === "timeZoneName").value;
     const h = Number((off.match(/GMT([+-]\d+)?/) || [])[1] || 0);
     return new Date(guess.getTime() - h * 3600000).toISOString().replace("Z", "+00:00");
-  };
-  return [at(year, month), month === 12 ? at(year + 1, 1) : at(year, month + 1)];
+  }
 }
 
 async function viewBilling() {
@@ -633,9 +638,15 @@ async function viewBilling() {
     const [stores, [plansRow]] = await Promise.all([q(sb.from("stores").select("slug, config").order("slug")), q(sb.from("settings").select("value").eq("key", "plans"))]);
     const plans = plansRow?.value || {};
     const bills = await Promise.all(stores.map(async (s) => {
+      let from = start;
+      if (s.config.billing_from) {
+        const [by, bm, bd] = s.config.billing_from.split("-").map(Number);
+        const f = lisbonDayUtc(by, bm, bd);
+        if (f > from) from = f;
+      }
       const [sent, caseRows] = await Promise.all([
-        q(sb.from("outgoing").select("*", { count: "exact", head: true }).eq("store", s.slug).in("kind", ["sent", "sent_manual"]).gte("created_at", start).lt("created_at", end)),
-        q(sb.from("cases").select("thread_id").eq("store", s.slug).gte("created_at", start).lt("created_at", end)),
+        q(sb.from("outgoing").select("*", { count: "exact", head: true }).eq("store", s.slug).in("kind", ["sent", "sent_manual"]).gte("created_at", from).lt("created_at", end)),
+        q(sb.from("cases").select("thread_id").eq("store", s.slug).gte("created_at", from).lt("created_at", end)),
       ]);
       const ncases = new Set(caseRows.map((r) => r.thread_id)).size;
       const plan = plans[s.config.billing_plan] || { email: 0, case: 0 };
