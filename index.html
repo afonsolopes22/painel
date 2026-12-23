@@ -444,6 +444,7 @@ const FIELDS = [
     ["client_name", "Cliente", "O dono da loja. Lojas com o mesmo cliente aparecem juntas na faturação. Vazio = usa o nome da loja.", { list: "clients" }],
     ["client_email", "Email de faturação do cliente", "Para onde vai a conta do mês (opcional).", { type: "email" }],
     ["billing_plan", "Plano", "", { select: [["fundador", "Fundador"], ["normal", "Normal"], ["interno", "Interno (loja nossa, grátis)"]] }],
+    ["first_month_discount_pct", "Desconto no primeiro mês (%)", "Ex.: 20 para clientes da Click. Aplica-se aos emails e aos casos nos primeiros 30 dias a partir de \"Faturar a partir de\" (que tem de estar preenchido). Vazio = sem desconto.", { type: "number", min: 0, max: 100 }],
     ["billing_from", "Faturar a partir de", "Antes deste dia é período de teste e não conta na faturação. Vazio = conta tudo.", { type: "date" }],
   ]],
 ];
@@ -509,7 +510,8 @@ async function showForm(store, have, allSecrets) {
     for (const [, fields] of FIELDS) for (const [k, , , o] of fields) if (!o.secret && k !== "slug") config[k] = data[k]?.trim?.() ?? data[k];
     config.return_days = Number(config.return_days);
     config.email = config.email.toLowerCase();
-    for (const k of ["client_name", "client_email", "return_address", "billing_from"]) if (!config[k]?.trim?.()) delete config[k];
+    for (const k of ["client_name", "client_email", "return_address", "billing_from", "first_month_discount_pct"]) if (!String(config[k] ?? "").trim()) delete config[k];
+    if (config.first_month_discount_pct !== undefined) config.first_month_discount_pct = Number(config.first_month_discount_pct);
     if (config.client_email) config.client_email = config.client_email.toLowerCase();
     const button = form.querySelector('[type="submit"]');
     button.disabled = true;
@@ -698,9 +700,25 @@ async function viewBilling() {
         q(sb.from("cases").select("thread_id").eq("store", s.slug).gte("created_at", from).lt("created_at", end)),
       ]);
       const ncases = new Set(caseRows.map((r) => r.thread_id)).size;
+      let discount = 0;
+      const pct = Number(s.config.first_month_discount_pct || 0);
+      if (pct && s.config.billing_from) {
+        const [dy, dm, dd] = s.config.billing_from.split("-").map(Number);
+        const w0 = lisbonDayUtc(dy, dm, dd);
+        const w1 = new Date(new Date(w0).getTime() + 30 * 86400000).toISOString().replace("Z", "+00:00");
+        const a = w0 > from ? w0 : from, b = w1 < end ? w1 : end;
+        if (a < b) {
+          const [ds, dc] = await Promise.all([
+            q(sb.from("outgoing").select("*", { count: "exact", head: true }).eq("store", s.slug).in("kind", ["sent", "sent_manual"]).gte("created_at", a).lt("created_at", b)),
+            q(sb.from("cases").select("thread_id").eq("store", s.slug).gte("created_at", a).lt("created_at", b)),
+          ]);
+          discount = { pct, base: ds, cases: new Set(dc.map((r) => r.thread_id)).size };
+        }
+      }
       const plan = plans[s.config.billing_plan] || { email: 0, case: 0 };
       const pe = Number(s.config.price_per_email ?? plan.email), pc = Number(s.config.price_per_case ?? plan.case);
-      return { s, sent, ncases, pe, pc, amount: Math.round((sent * pe + ncases * pc) * 100) / 100, client: (s.config.client_name || "").trim() || s.config.name };
+      const off = discount ? Math.round((discount.base * pe + discount.cases * pc) * discount.pct) / 100 : 0;
+      return { s, sent, ncases, pe, pc, off, pct: discount ? discount.pct : 0, amount: Math.round((sent * pe + ncases * pc) * 100) / 100 - off, client: (s.config.client_name || "").trim() || s.config.name };
     }));
     const groups = new Map();
     for (const b of bills) groups.set(b.client, [...(groups.get(b.client) || []), b]);
@@ -713,7 +731,7 @@ async function viewBilling() {
           <td><span class="caret">${isOpen ? "▾" : "▸"}</span> <b>${esc(client)}</b> <span class="muted small">${bs.length} ${bs.length === 1 ? "loja" : "lojas"}</span></td><td></td>
           <td class="num">${sum(bs, "sent")}</td><td class="num">${sum(bs, "ncases")}</td><td class="num"><b>${eur(Math.round(sum(bs, "amount") * 100) / 100)}</b></td></tr>` +
         bs.map((b) => `<tr class="sub"${isOpen ? "" : " hidden"}><td>${esc(b.s.config.name)}</td><td>${esc(b.s.config.billing_plan)} <span class="muted small">(${eur(b.pe)} por email, ${eur(b.pc)} por caso)</span></td>
-          <td class="num">${b.sent}</td><td class="num">${b.ncases}</td><td class="num">${eur(b.amount)}</td></tr>`).join("");
+          <td class="num">${b.sent}</td><td class="num">${b.ncases}</td><td class="num">${eur(b.amount)}${b.off ? `<br><span class="small muted">−${eur(b.off)} (${b.pct} % 1.º mês)</span>` : ""}</td></tr>`).join("");
     }).join("") + (stores.length ? `<tr class="total"><td colspan="4"><b>Total</b></td><td class="num"><b>${eur(Math.round(total * 100) / 100)}</b></td></tr>` : `<tr><td colspan="5" class="muted">Ainda não há lojas.</td></tr>`);
     tbody.querySelectorAll("tr.client").forEach((tr) => tr.onclick = () => {
       const c = tr.dataset.client;
