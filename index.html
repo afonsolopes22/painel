@@ -443,7 +443,7 @@ const FIELDS = [
   ["Cliente e plano", [
     ["client_name", "Cliente", "O dono da loja. Lojas com o mesmo cliente aparecem juntas na faturação. Vazio = usa o nome da loja.", { list: "clients" }],
     ["client_email", "Email de faturação do cliente", "Para onde vai a conta do mês (opcional).", { type: "email" }],
-    ["billing_plan", "Plano", "", { select: [["fundador", "Fundador"], ["normal", "Normal"], ["interno", "Interno (loja nossa, grátis)"]] }],
+    ["billing_plan", "Plano", "", { select: [["fundador", "Fundador"], ["normal", "Standard"], ["pro", "Pro"], ["interno", "Interno (loja nossa, grátis)"]] }],
     ["first_month_discount_pct", "Desconto no primeiro mês (%)", "Ex.: 20 para clientes da Click. Aplica-se aos emails e aos casos nos primeiros 30 dias a partir de \"Faturar a partir de\" (que tem de estar preenchido). Vazio = sem desconto.", { type: "number", min: 0, max: 100 }],
     ["billing_from", "Faturar a partir de", "Antes deste dia é período de teste e não conta na faturação. Vazio = conta tudo.", { type: "date" }],
   ]],
