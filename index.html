@@ -148,7 +148,39 @@
   .msg b { display: block; font-size: 12.5px; color: var(--muted); font-weight: 600; margin-bottom: 4px; }
   .sums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-bottom: 16px; }
   .sums div { padding: 16px 20px; color: var(--muted); font-size: 13.5px; }
+  .sums span { display: block; }
   .sums b { display: block; color: var(--ink); font-size: 26px; font-weight: 700; letter-spacing: -.02em; line-height: 1.3; }
+
+  /* visão geral */
+  .home { display: grid; gap: 16px; }
+  .home > h2 { margin-top: 12px; }
+  .sums.four { grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0; }
+  .sums.four b { font-size: 30px; }
+  .sums .lead { background: var(--teal); border-color: var(--teal); color: #DDF1EE; } .sums .lead b { color: #fff; }
+  .needs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+  .need { display: flex; gap: 16px; align-items: center; text-align: left; padding: 16px 20px; cursor: pointer; }
+  .need:hover { border-color: #B7C2C9; }
+  .need > b { font-size: 26px; font-weight: 700; min-width: 1.1em; color: var(--muted); }
+  .need span { color: var(--muted); font-size: 13.5px; } .need strong { display: block; color: var(--ink); font-size: 15px; font-weight: 600; }
+  .need.amber { background: var(--amber-tint); border-color: #EFDDB6; } .need.amber > b, .need.amber span { color: var(--amber); }
+  .need.red { background: var(--red-tint); border-color: #F1C9C5; } .need.red > b, .need.red span { color: var(--red); }
+  .need.amber strong, .need.red strong { color: var(--ink); }
+  .split { display: grid; gap: 16px; margin-top: 12px; align-items: start; }
+  .block { min-width: 0; }
+  .block-head { display: flex; flex-wrap: wrap; gap: 4px 20px; align-items: baseline; justify-content: space-between; padding: 18px 20px 10px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; background: #0A8F80; }
+  .legend .hum::before { background: #CC7F12; }
+  .days { display: flex; height: 210px; padding: 26px 20px 0; border-bottom: 1px solid var(--line); }
+  .day { flex: 1; position: relative; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 2px; min-width: 0; outline-offset: -2px; }
+  .day i { display: block; width: min(30px, 64%); flex: 0 1 auto; min-height: 3px; background: #0A8F80; }
+  .day i.hum { background: #CC7F12; } .day .total + i { border-radius: 4px 4px 0 0; }
+  .day .total { font-size: 12.5px; color: var(--muted); }
+  .day:hover i { opacity: .8; }
+  .tip { display: none; position: absolute; bottom: 42%; left: 50%; transform: translateX(-50%); z-index: 3; background: var(--navy); color: #fff; font-size: 13px; padding: 8px 12px; border-radius: 8px; white-space: nowrap; pointer-events: none; }
+  .day:hover .tip, .day:focus-visible .tip { display: block; }
+  .day:nth-child(-n+3) .tip { left: 0; transform: none; } .day:nth-last-child(-n+3) .tip { left: auto; right: 0; transform: none; }
+  .axis { display: flex; padding: 8px 20px 16px; font-size: 12.5px; color: var(--muted); } .axis span { flex: 1; text-align: center; }
 
   /* formulários */
   .input, .field input, .field select, .field textarea { border: 1px solid #C9D3D8; border-radius: var(--r-sm); padding: 9px 12px; background: #fff; min-height: 40px; }
@@ -179,6 +211,7 @@
   .login input { border: 1px solid #C9D3D8; border-radius: var(--r-sm); padding: 10px 12px; }
 
   @media (min-width: 1600px) {
+    .split { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); }
     .inbox { grid-template-columns: 420px minmax(0, 1fr); }
     .case:has(> :nth-child(2)) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0; padding: 0; min-height: calc(100vh - 192px); }
     .case:has(> :nth-child(2)) > * { padding: 24px 28px 28px; }
@@ -191,7 +224,7 @@
     .team { grid-template-columns: minmax(0, 1fr) 440px; }
     .store-form fieldset { grid-template-columns: repeat(3, 1fr); }
   }
-  @media (max-width: 1100px) { .inbox { grid-template-columns: 290px minmax(0, 1fr); } .team { grid-template-columns: 1fr; } }
+  @media (max-width: 1100px) { .inbox { grid-template-columns: 290px minmax(0, 1fr); } .team { grid-template-columns: 1fr; } .sums.four, .needs { grid-template-columns: 1fr 1fr; } }
   @media (max-width: 860px) {
     body:has(#top:not([hidden])) { display: block; }
     .side { position: static; height: auto; padding: 12px 16px 0; gap: 10px; display: grid; grid-template-columns: 1fr auto; align-items: center; }
@@ -199,7 +232,7 @@
     .who { margin: 0; padding: 0; border: 0; } .who span { display: none; }
     nav { grid-column: 1 / -1; order: 3; display: flex; overflow-x: auto; margin: 0 -16px; padding: 0 10px 8px; scrollbar-width: none; }
     nav button { padding: 9px 11px; gap: 7px; white-space: nowrap; } nav button svg { display: none; }
-    main { padding: 20px 16px 48px; }
+    main { padding: 20px 16px 48px; } .sums.four b { font-size: 24px; } .needs { grid-template-columns: 1fr; gap: 10px; } .days { padding: 26px 10px 0; height: 180px; } .axis { padding: 8px 10px 14px; }
     .page { margin-bottom: 16px; } .state { margin-left: 0; width: 100%; }
     .inbox { grid-template-columns: 1fr; min-height: 0; }
     .list, .detail { max-height: none; min-height: 0; border: 0; }
@@ -220,6 +253,7 @@
 <header class="side" id="top" hidden>
   <div class="brand"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="6.4"/><path d="M12 1.1v4.5M12 18.4v4.5M1.1 12h4.5M18.4 12h4.5M4.3 4.3l3.2 3.2M16.5 16.5l3.2 3.2M19.7 4.3l-3.2 3.2M7.5 16.5l-3.2 3.2"/><ellipse cx="12" cy="12" rx="2.4" ry="6.4" stroke="#5BC0B0"/></svg>Meridian Helm</div>
   <nav aria-label="Secções">
+    <button data-view="geral"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg>Visão geral</button>
     <button data-view="casos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 13h4l2 3h4l2-3h4"/><path d="M5.5 5h13L21 13v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-5z"/></svg>Casos<span class="count" id="n-casos" hidden></span></button>
     <button data-view="atividade"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Atividade</button>
     <button data-view="lojas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9l1.5-5h13L20 9M4 9v11h16V9M4 9h16M10 20v-6h4v6"/></svg>Lojas</button>
@@ -240,7 +274,7 @@ const app = document.getElementById("app");
 const sb = CFG.supabaseUrl ? createClient(CFG.supabaseUrl, CFG.supabaseAnonKey) : null;
 const TZ = "Europe/Lisbon";
 let me = null;        // email com login
-let view = "casos";
+let view = "geral";
 let role = null; // "admin" ou "staff"
 
 // ------------------------------------------------------------------ utilitários
@@ -289,7 +323,7 @@ async function start() {
   role = await q(sb.rpc("my_role"));
   if (!role) {
     app.innerHTML = `<div class="panel login"><h1>Sem acesso</h1><p>O email <b>${esc(me)}</b> ainda não está autorizado.</p>
-      <p class="muted">Pede ao Gonçalo para te dar acesso em Lojas → Funcionários.</p><button class="btn" id="out">Sair</button></div>`;
+      <p class="muted">Pede ao Gonçalo para te dar acesso na página Funcionários.</p><button class="btn" id="out">Sair</button></div>`;
     document.getElementById("out").onclick = logout;
     return;
   }
@@ -297,7 +331,8 @@ async function start() {
   document.getElementById("who-email").textContent = me;
   if (role === "staff") {
     // Funcionário: só Casos e Atividade das lojas dele (a base de dados já filtra o resto).
-    document.querySelectorAll('nav [data-view="lojas"], nav [data-view="faturacao"], nav [data-view="equipa"]').forEach((b) => b.remove());
+    view = "casos";
+    document.querySelectorAll('nav [data-view="geral"], nav [data-view="lojas"], nav [data-view="faturacao"], nav [data-view="equipa"]').forEach((b) => b.remove());
   }
   render();
 }
@@ -335,14 +370,14 @@ async function render() {
   app.innerHTML = `<p class="muted">A carregar…</p>`;
   try {
     const head = await statusLine();
-    const body = await ({ lojas: viewStores, atividade: viewActivity, casos: viewCases, equipa: viewTeam, faturacao: viewBilling })[view]();
+    const body = await ({ geral: viewHome, lojas: viewStores, atividade: viewActivity, casos: viewCases, equipa: viewTeam, faturacao: viewBilling })[view]();
     app.innerHTML = head;
     app.append(body);
   } catch (e) { app.innerHTML = ""; fail(e); }
 }
 
 // ------------------------------------------------------------------ topo da página
-const TITLES = { casos: "Casos", atividade: "Atividade", lojas: "Lojas", equipa: "Funcionários", faturacao: "Faturação" };
+const TITLES = { geral: "Visão geral", casos: "Casos", atividade: "Atividade", lojas: "Lojas", equipa: "Funcionários", faturacao: "Faturação" };
 const PLAN = { fundador: "Founding", normal: "Standard", pro: "Pro", interno: "Interno" };
 async function statusLine() {
   const [waiting, control, problems, last] = await Promise.all([
@@ -361,6 +396,101 @@ async function statusLine() {
   const sub = [`último email tratado ${ago(last[0]?.claimed_at)}`];
   if (paused) sub.push(`${paused} ${paused === 1 ? "loja pausada" : "lojas pausadas"}`);
   return `<div class="page"><h1>${TITLES[view]}</h1><p class="state ${tone}">${esc([line, ...sub].join(" · "))}</p></div>`;
+}
+
+// ------------------------------------------------------------------ Visão geral
+const DAY = 86400000;
+const dayKey = (d) => new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(new Date(d));
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+// A base de dados devolve no máximo 1000 linhas de cada vez.
+async function allRows(build) {
+  const out = [];
+  for (let i = 0; ; i += 1000) {
+    const part = await q(build().range(i, i + 999));
+    out.push(...part);
+    if (part.length < 1000) return out;
+  }
+}
+
+async function viewHome() {
+  const today = new Date(new Date().toLocaleString("en-US", { timeZone: TZ }));
+  const since = new Date(Date.now() - 30 * DAY).toISOString().replace("Z", "+00:00");
+  const [queue, { bills }, msgs, problems, control, staff] = await Promise.all([
+    loadQueue(),
+    billsFor(today.getFullYear(), today.getMonth() + 1),
+    allRows(() => sb.from("messages").select("store, thread_id, action, claimed_at").gte("claimed_at", since).order("claimed_at", { ascending: false }).order("message_id")),
+    q(sb.from("store_problems").select("store, error")),
+    q(sb.from("control").select("scope").eq("paused", 1)),
+    q(sb.from("staff").select("email, stores")),
+  ]);
+  const { items, ready, stores } = queue;
+  // Conversas dos últimos 30 dias (sem spam nem avisos): passou para uma pessoa ou não?
+  const talks = new Map(), days = new Map();
+  for (let i = 13; i >= 0; i--) days.set(dayKey(Date.now() - i * DAY), { ai: 0, person: 0 });
+  for (const m of msgs) {
+    const person = /^escalar|^waiting/.test(m.action || "");
+    if (!person && m.action !== "enviar") continue;
+    const k = m.store + "|" + (m.thread_id || m.claimed_at), d = days.get(dayKey(m.claimed_at));
+    talks.set(k, { store: m.store, person: person || Boolean(talks.get(k)?.person) });
+    if (d) d[person ? "person" : "ai"]++;
+  }
+  const share = (slug) => {
+    const t = [...talks.values()].filter((x) => !slug || x.store === slug), alone = t.filter((x) => !x.person).length;
+    return { n: t.length, alone, pct: t.length ? `${Math.round(alone / t.length * 100)} %` : "–" };
+  };
+  const all = share(), sum = (k) => bills.reduce((t, b) => t + b[k], 0);
+  const money = Math.round(sum("amount") * 100) / 100;
+  const auto = stores.filter((s) => s.config.mode === "automatico").length;
+  const month = new Intl.DateTimeFormat("pt-PT", { month: "long" }).format(today);
+
+  const urgent = items.filter((x) => x.k.urgent).length;
+  const oldest = items.map((x) => x.row.created_at).sort()[0];
+  const stale = ready.filter((x) => daysSince(x.draft.created_at) >= OLD_DAYS).length;
+  const pausedAll = control.some((c) => c.scope === "*");
+  const off = new Set([...problems.map((p) => p.store), ...(pausedAll ? stores.map((s) => s.slug) : control.map((c) => c.scope))]);
+  const noStore = staff.filter((p) => !p.stores?.length).length;
+  const todo = [
+    ["casos", items.length, "Casos à espera", items.length ? [urgent && plural(urgent, "urgente", "urgentes"), `o mais antigo ${ago(oldest)}`].filter(Boolean).join(", ") : "Nenhum cliente à espera de uma pessoa", urgent ? "red" : "amber"],
+    ["casos", ready.length, "Respostas prontas a enviar", stale ? `${stale} com ${OLD_DAYS} dias ou mais` : ready.length ? "Falta aprovar" : "Nada por aprovar", "amber"],
+    ["lojas", off.size, "Lojas paradas", off.size ? (pausedAll ? "Está tudo em pausa" : "Em pausa ou sem ligação à Shopify") : "Todas a responder", "red"],
+    ["equipa", noStore, "Funcionários sem loja", noStore ? "Não veem nada até escolheres a loja" : "Todos têm loja", "amber"],
+  ];
+  const top = Math.max(1, ...[...days.values()].map((d) => d.ai + d.person));
+  const label = (k, opt) => new Intl.DateTimeFormat("pt-PT", { timeZone: "UTC", ...opt }).format(new Date(k));
+  const wrap = document.createElement("section");
+  wrap.className = "home";
+  wrap.innerHTML = `
+    <div class="sums four">
+      <div class="panel lead">A cobrar em ${esc(month)}<b>${eur(money)}</b><span>${plural(bills.filter((b) => b.amount > 0).length, "loja", "lojas")} a faturar</span></div>
+      <div class="panel">Emails enviados em ${esc(month)}<b>${sum("sent")}</b><span>${plural(sum("ncases"), "caso passado", "casos passados")} a pessoas</span></div>
+      <div class="panel">Conversas sem precisar de uma pessoa<b>${all.pct}</b><span>${all.n ? `${all.alone} de ${plural(all.n, "conversa", "conversas")} em 30 dias` : "Sem conversas em 30 dias"}</span></div>
+      <div class="panel">Lojas ligadas<b>${stores.length}</b><span>${auto} em automático, ${stores.length - auto} em rascunho</span></div>
+    </div>
+    <h2>Precisa de ti</h2>
+    <div class="needs">${todo.map(([to, n, name, sub, tone]) => `<button class="panel need ${n ? tone : ""}" data-go="${to}"><b>${n}</b><span><strong>${name}</strong>${esc(sub)}</span></button>`).join("")}</div>
+    <div class="split">
+      <div class="panel block"><div class="block-head"><h2>Emails de clientes por dia</h2>
+          <p class="legend"><span class="ai">Respondidos pelo sistema</span><span class="hum">Passados a uma pessoa</span></p></div>
+        <div class="days">${[...days].map(([k, d]) => {
+          const tip = `${label(k, { day: "numeric", month: "long" })}: ${d.ai} respondidos pelo sistema, ${d.person} passados a uma pessoa`;
+          return `<div class="day" tabindex="0" role="img" aria-label="${esc(tip)}"><span class="tip">${esc(label(k, { weekday: "short", day: "numeric", month: "short" }))}<br><b>${d.ai}</b> pelo sistema<br><b>${d.person}</b> a uma pessoa</span>
+            <span class="total">${d.ai + d.person || ""}</span>${d.person ? `<i class="hum" style="height:${d.person / top * 100}%"></i>` : ""}${d.ai ? `<i class="ai" style="height:${d.ai / top * 100}%"></i>` : ""}</div>`;
+        }).join("")}</div>
+        <div class="axis" aria-hidden="true">${[...days.keys()].map((k) => `<span>${label(k, { day: "numeric" })}</span>`).join("")}</div></div>
+      <div class="panel block scroll"><div class="block-head"><h2>Lojas</h2></div>
+        <table><thead><tr><th>Loja</th><th>Estado</th><th class="num hide-sm">Conversas, 30 dias</th><th class="num hide-sm">Sem uma pessoa</th><th class="num hide-sm">Casos à espera</th><th class="num">A cobrar</th></tr></thead><tbody>
+        ${stores.map((s) => {
+          const x = share(s.slug), wait = items.filter((i) => i.store === s.slug).length, bad = problems.some((p) => p.store === s.slug);
+          const [st, tone] = bad ? ["Sem ligação à Shopify", "red"] : off.has(s.slug) ? ["Em pausa", "amber"] : s.config.mode === "automatico" ? ["Automático", "teal"] : ["Rascunho", ""];
+          return `<tr class="click" tabindex="0"><td><b>${esc(s.config.name)}</b><span class="sub-line">${esc([s.config.client_name, PLAN[s.config.billing_plan]].filter(Boolean).join(", "))}</span></td><td><span class="chip ${tone}">${st}</span></td>
+            <td class="num hide-sm">${x.n}</td><td class="num hide-sm">${x.pct}</td><td class="num hide-sm">${wait}</td><td class="num"><b>${eur(bills.find((b) => b.s.slug === s.slug)?.amount || 0)}</b></td></tr>`;
+        }).join("") || `<tr><td colspan="6" class="empty">Ainda não há lojas. Cria a primeira em Lojas.</td></tr>`}</tbody></table></div>
+    </div>`;
+  const go = (to) => { view = to; render(); };
+  wrap.querySelectorAll("[data-go]").forEach((b) => b.onclick = () => go(b.dataset.go));
+  wrap.querySelectorAll("tr.click").forEach((tr) => { tr.onclick = () => go("lojas"); tr.onkeydown = (e) => { if (e.key === "Enter") go("lojas"); }; });
+  return wrap;
 }
 
 // ------------------------------------------------------------------ Lojas
@@ -720,7 +850,8 @@ async function inChunks(values, load) {
 }
 const byThread = (rows) => { const m = new Map(); for (const r of rows) { const k = r.store + "|" + r.thread_id; if (!m.has(k)) m.set(k, r); } return m; };
 
-async function viewCases() {
+// O que está à espera de alguém: casos e respostas prontas. Usado em Casos e na Visão geral.
+async function loadQueue() {
   const since = new Date(Date.now() - DRAFT_DAYS * 86400000).toISOString().replace("Z", "+00:00");
   const [waiting, cases, offers, stores, draftRows, decisions] = await Promise.all([
     q(sb.from("threads").select("store, thread_id").eq("status", "waiting_goncalo")),
@@ -753,7 +884,11 @@ async function viewCases() {
   // Respostas simples que o sistema não enviou sozinho: não são casos.
   const ready = !canSend ? [] : [...drafts.values()].filter((d) => openKeys.has(key(d)) && !(lastSent.get(key(d))?.created_at > d.created_at) && !waitingKeys.has(key(d)) && messages.get(key(d))?.action === "enviar")
     .map((d) => ({ store: d.store, thread_id: d.thread_id, draft: d, msg: messages.get(key(d)) }));
+  return { items, ready, offers, decisions, canSend, names, key, msgRows, busy, stores };
+}
 
+async function viewCases() {
+  const { items, ready, offers, decisions, canSend, names, key, msgRows, busy } = await loadQueue();
   const wrap = document.createElement("section");
   // Reembolsos e trocas são só do admin. As regras verdadeiras estão na base de dados e no servidor.
   const adminOnly = new Set();
@@ -792,7 +927,7 @@ async function viewCases() {
     detail.scrollTop = 0;
   };
   const add = (x, box) => {
-    const { k, msg, draft } = x, who = k?.customer_name || msg?.sender || "Cliente", order = msg?.order_name || k?.order_name;
+    const { k, msg, draft } = x, who = k?.customer_name || msg?.sender || "Cliente", order = msg?.order_name || k?.order_name || (claimedOrder(msg) && "#" + claimedOrder(msg));
     const days = draft ? daysSince(draft.created_at) : 0;
     const item = document.createElement("div");
     item.className = "item";
@@ -837,6 +972,9 @@ async function viewCases() {
   return wrap;
 }
 
+// Número que o cliente escreveu, quando o sistema não conseguiu confirmar que a encomenda é dele.
+const claimedOrder = (msg) => (`${msg?.subject || ""}\n${msg?.customer_text || ""}`.match(/#([a-z]{0,4}\d{3,8}[a-z]{0,3})(?![\w-])/i) || [])[1]?.toUpperCase();
+
 function decisionChip(d) {
   if (d.status === "sent") return [d.edited ? "Editado e enviado" : "Aprovado e enviado", "teal"];
   if (d.status === "rejected") return ["Rascunho rejeitado", ""];
@@ -855,6 +993,7 @@ function caseCard({ store, thread_id, row, k, msg, draft }, names, canSend, pend
   const age = draft ? daysSince(draft.created_at) : 0;
   const old = age >= OLD_DAYS;
   const order = msg?.order_name || k?.order_name;
+  const claimed = order ? null : claimedOrder(msg);
   const who = k?.customer_name || msg?.sender || "", mail = k?.customer_email || msg?.customer_email || "";
   const [first, ...rest] = (msg?.order_info || "").replace(/pagamento (\w+)|envio (\w+)/g, (_, a, b) => ORDER[a || b] || (a || b).toLowerCase()).split("\n");
   art.innerHTML = `<div class="info">
@@ -864,7 +1003,8 @@ function caseCard({ store, thread_id, row, k, msg, draft }, names, canSend, pend
       ${k && !locked ? `<button class="btn close-case">Marcar como resolvido</button>` : ""}</div>
     ${k ? `<div><p>${esc(k.summary)}</p><p class="todo" style="margin-top:12px"><b>O que fazer:</b> ${esc(k.todo)}</p></div>` : ""}
     <dl class="facts">
-      <div><dt>Encomenda</dt><dd>${esc(order || "Não identificada")}${k?.order_total ? `, ${esc(k.order_total)}` : ""}</dd></div>
+      <div><dt>Encomenda</dt><dd>${esc(order || (claimed ? "#" + claimed : "O cliente não indicou o número"))}${k?.order_total ? `, ${esc(k.order_total)}` : ""}</dd></div>
+      ${claimed ? `<div><dt>Estado</dt><dd><span class="chip amber">Por confirmar</span></dd><dd class="muted small">Número indicado pelo cliente. O sistema não a encontrou com o email dele: vê na Shopify se é dele antes de dar informações.</dd></div>` : ""}
       ${rest.length ? `<div><dt>Artigos e envio</dt><dd>${esc(rest.join("\n"))}</dd></div>` : ""}
       ${first ? `<div><dt>Estado</dt><dd>${esc(first)}</dd></div>` : order ? `<div><dt>Estado</dt><dd class="muted">Não guardado, vê na Shopify</dd></div>` : ""}
     </dl>
@@ -950,6 +1090,45 @@ function lisbonDayUtc(y, m, d) {
   }
 }
 
+async function billsFor(y, m) {
+  const [start, end] = lisbonMonthUtc(y, m);
+  const [stores, [plansRow]] = await Promise.all([q(sb.from("stores").select("slug, config").order("slug")), q(sb.from("settings").select("value").eq("key", "plans"))]);
+  const plans = plansRow?.value || {};
+  const bills = await Promise.all(stores.map(async (s) => {
+    let from = start;
+    if (s.config.billing_from) {
+      const [by, bm, bd] = s.config.billing_from.split("-").map(Number);
+      const f = lisbonDayUtc(by, bm, bd);
+      if (f > from) from = f;
+    }
+    const [sent, caseRows] = await Promise.all([
+      q(sb.from("outgoing").select("*", { count: "exact", head: true }).eq("store", s.slug).in("kind", ["sent", "sent_manual"]).gte("created_at", from).lt("created_at", end)),
+      q(sb.from("cases").select("thread_id").eq("store", s.slug).gte("created_at", from).lt("created_at", end)),
+    ]);
+    const ncases = new Set(caseRows.map((r) => r.thread_id)).size;
+    let discount = 0;
+    const pct = Number(s.config.first_month_discount_pct || 0);
+    if (pct && s.config.billing_from) {
+      const [dy, dm, dd] = s.config.billing_from.split("-").map(Number);
+      const w0 = lisbonDayUtc(dy, dm, dd);
+      const w1 = new Date(new Date(w0).getTime() + 30 * 86400000).toISOString().replace("Z", "+00:00");
+      const a = w0 > from ? w0 : from, b = w1 < end ? w1 : end;
+      if (a < b) {
+        const [ds, dc] = await Promise.all([
+          q(sb.from("outgoing").select("*", { count: "exact", head: true }).eq("store", s.slug).in("kind", ["sent", "sent_manual"]).gte("created_at", a).lt("created_at", b)),
+          q(sb.from("cases").select("thread_id").eq("store", s.slug).gte("created_at", a).lt("created_at", b)),
+        ]);
+        discount = { pct, base: ds, cases: new Set(dc.map((r) => r.thread_id)).size };
+      }
+    }
+    const plan = plans[s.config.billing_plan] || { email: 0, case: 0 };
+    const pe = Number(s.config.price_per_email ?? plan.email), pc = Number(s.config.price_per_case ?? plan.case);
+    const off = discount ? Math.round((discount.base * pe + discount.cases * pc) * discount.pct) / 100 : 0;
+    return { s, sent, ncases, pe, pc, off, pct: discount ? discount.pct : 0, amount: Math.round((sent * pe + ncases * pc) * 100) / 100 - off, client: (s.config.client_name || "").trim() || s.config.name };
+  }));
+  return { stores, bills };
+}
+
 async function viewBilling() {
   const today = new Date(new Date().toLocaleString("en-US", { timeZone: TZ }));
   const wrap = document.createElement("section");
@@ -962,41 +1141,7 @@ async function viewBilling() {
   const open = new Set();
   const load = async () => {
     const [y, m] = wrap.querySelector("#month").value.split("-").map(Number);
-    const [start, end] = lisbonMonthUtc(y, m);
-    const [stores, [plansRow]] = await Promise.all([q(sb.from("stores").select("slug, config").order("slug")), q(sb.from("settings").select("value").eq("key", "plans"))]);
-    const plans = plansRow?.value || {};
-    const bills = await Promise.all(stores.map(async (s) => {
-      let from = start;
-      if (s.config.billing_from) {
-        const [by, bm, bd] = s.config.billing_from.split("-").map(Number);
-        const f = lisbonDayUtc(by, bm, bd);
-        if (f > from) from = f;
-      }
-      const [sent, caseRows] = await Promise.all([
-        q(sb.from("outgoing").select("*", { count: "exact", head: true }).eq("store", s.slug).in("kind", ["sent", "sent_manual"]).gte("created_at", from).lt("created_at", end)),
-        q(sb.from("cases").select("thread_id").eq("store", s.slug).gte("created_at", from).lt("created_at", end)),
-      ]);
-      const ncases = new Set(caseRows.map((r) => r.thread_id)).size;
-      let discount = 0;
-      const pct = Number(s.config.first_month_discount_pct || 0);
-      if (pct && s.config.billing_from) {
-        const [dy, dm, dd] = s.config.billing_from.split("-").map(Number);
-        const w0 = lisbonDayUtc(dy, dm, dd);
-        const w1 = new Date(new Date(w0).getTime() + 30 * 86400000).toISOString().replace("Z", "+00:00");
-        const a = w0 > from ? w0 : from, b = w1 < end ? w1 : end;
-        if (a < b) {
-          const [ds, dc] = await Promise.all([
-            q(sb.from("outgoing").select("*", { count: "exact", head: true }).eq("store", s.slug).in("kind", ["sent", "sent_manual"]).gte("created_at", a).lt("created_at", b)),
-            q(sb.from("cases").select("thread_id").eq("store", s.slug).gte("created_at", a).lt("created_at", b)),
-          ]);
-          discount = { pct, base: ds, cases: new Set(dc.map((r) => r.thread_id)).size };
-        }
-      }
-      const plan = plans[s.config.billing_plan] || { email: 0, case: 0 };
-      const pe = Number(s.config.price_per_email ?? plan.email), pc = Number(s.config.price_per_case ?? plan.case);
-      const off = discount ? Math.round((discount.base * pe + discount.cases * pc) * discount.pct) / 100 : 0;
-      return { s, sent, ncases, pe, pc, off, pct: discount ? discount.pct : 0, amount: Math.round((sent * pe + ncases * pc) * 100) / 100 - off, client: (s.config.client_name || "").trim() || s.config.name };
-    }));
+    const { stores, bills } = await billsFor(y, m);
     const groups = new Map();
     for (const b of bills) groups.set(b.client, [...(groups.get(b.client) || []), b]);
     const sorted = [...groups.entries()].sort(([a], [b]) => a.localeCompare(b, "pt"));
