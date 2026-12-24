@@ -2,7 +2,7 @@
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-l0AY7G/RVEhxqdC0TGQPxw2EJagQeDVHStIGNphtvXo='; connect-src https://oswrflktvgxrnghmvzdy.supabase.co; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-6s7cstPD7q+xN/wYIzdzGBL9xWVvI6wwyv2LuWjs2Sg='; connect-src https://oswrflktvgxrnghmvzdy.supabase.co; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
@@ -724,7 +724,7 @@ const FIELDS = [
     ["shopify_client_secret", "Client secret da app Shopify", "Ao lado do Client ID.", { secret: true }],
   ]],
   ["Respostas", [
-    ["language", "Língua dos clientes", "Código da língua: fi, en, pt-PT, de, cs, it, es, fr…", { required: true, list: "langs" }],
+    ["language", "Língua dos clientes", "Código da língua: en, pt-PT, de, cs, sk, ro, lt, sl, fi, it, es, fr…", { required: true, list: "langs" }],
     ["signature", "Assinatura dos emails", "Como as respostas acabam.", { required: true }],
     ["processing_days", "Prazo de preparação", "Copia do site da loja, tal como lá está.", { required: true }],
     ["delivery_days", "Prazo de entrega", "Copia do site da loja, tal como lá está.", { required: true }],
@@ -742,7 +742,7 @@ const FIELDS = [
   ]],
   ["Resumo da manhã para o dono", [
     ["owner_summary_email", "Email do dono", "Recebe todos os dias às 9h, em inglês, o que foi respondido e o que precisa do OK dele. Vazio = não recebe.", { type: "email", summary: true }],
-    ["timezone", "Hora da loja", "As 9h são contadas nesta hora.", { summary: true, select: [["Europe/Lisbon", "Portugal"], ["Europe/London", "Reino Unido, Irlanda"], ["Europe/Paris", "Europa Central (França, Alemanha, Itália, Espanha, Países Baixos, Eslováquia…)"], ["Europe/Helsinki", "Europa de Leste (Finlândia, Grécia, Roménia…)"], ["America/New_York", "EUA, costa leste"], ["America/Los_Angeles", "EUA, costa oeste"], ["Australia/Sydney", "Austrália (Sydney)"]] }],
+    ["timezone", "Hora da loja", "As 9h são contadas nesta hora.", { summary: true, select: [["Europe/Lisbon", "Portugal"], ["Europe/London", "Reino Unido, Irlanda"], ["Europe/Paris", "Europa Central (França, Alemanha, Itália, Espanha, Eslováquia, Chéquia, Eslovénia…)"], ["Europe/Helsinki", "Europa de Leste (Finlândia, Grécia, Roménia, Lituânia…)"], ["America/New_York", "EUA, costa leste"], ["America/Los_Angeles", "EUA, costa oeste"], ["Australia/Sydney", "Austrália (Sydney)"]] }],
   ]],
 ];
 
@@ -770,7 +770,7 @@ async function showForm(store, have, allSecrets) {
         return `<div class="field${o.textarea ? " wide" : ""}"><label for="f-${key}">${label}</label>${input}${help ? `<span class="help">${help}</span>` : ""}</div>`;
       }).join("")}</fieldset>`).join("")}
       <datalist id="clients">${[...new Set((window._clients || []).filter(Boolean))].map((n) => `<option value="${esc(n)}">`).join("")}</datalist>
-      <datalist id="langs"><option value="en"><option value="fi"><option value="pt-PT"><option value="de"><option value="cs"><option value="it"><option value="es"><option value="fr"><option value="nl"><option value="sv"></datalist>
+      <datalist id="langs"><option value="en"><option value="fi"><option value="pt-PT"><option value="de"><option value="cs"><option value="sk"><option value="ro"><option value="lt"><option value="sl"><option value="it"><option value="es"><option value="fr"><option value="nl"><option value="sv"></datalist>
       <p class="muted small privacy">As passwords são encriptadas neste browser antes de sair. Depois de guardadas, só o servidor as consegue ler.</p>
       <div class="bar save"><button class="btn primary" type="submit">${creating ? "Guardar e testar ligação" : "Guardar alterações"}</button>
         ${creating ? "" : `<button class="btn danger" type="button" id="delete">Apagar loja</button>`}
@@ -909,7 +909,7 @@ async function toggleDetail(tr, m) {
 // ------------------------------------------------------------------ Casos
 const REFUND_QUESTION = "A resposta fala de reembolso: diz primeiro se confirma um reembolso total.";
 // Só para perguntar logo, sem esperar pelo servidor. Quem decide se falta a resposta é o servidor.
-const REFUND_HINT = /reembols|refund|r[üu]ckerstatt|geld zur[üu]ck|rembours|rimbors|terugbeta|geld terug|money back|vr[aá][tc]\S*\s+(\S+\s+){0,2}(pe[nň]az|peniaze|pen[eě]z|pen[ií]ze|sum|platb|čiastk|částk)|zwrot\S*\s+(pieni|[sś]rodk)|[åa]terbetal|tilbagebetal|hyvit|rahanpalaut|devol\S*\s+(\S+\s+)?(dinheiro|dinero)/i;
+const REFUND_HINT = /reembols|refund|r[üu]ckerstatt|geld zur[üu]ck|rembours|rimbors|terugbeta|geld terug|money back|vr[aá][tc]\S*\s+(\S+\s+){0,2}(pe[nň]az|peniaze|pen[eě]z|pen[ií]ze|sum|platb|čiastk|částk)|zwrot\S*\s+(pieni|[sś]rodk)|[åa]terbetal|tilbagebetal|hyvit|rahanpalaut|devol\S*\s+(\S+\s+)?(dinheiro|dinero)|(pen[ií]ze|peniaze|částk\S*|čiastk\S*)\s+(\S+\s+){0,3}vr[aá][tc]|rambur|(return|restitui|[îi]napoi)\S*\s+(\S+\s+){0,2}(ban|sum)|(bani|suma)\S*\s+(\S+\s+){0,4}(return|restitui|[îi]napoi)|gr[aą][zž]in\S*\s+(\S+\s+){0,3}(pinig|sum)|(pinig|sum)\S*\s+(\S+\s+){0,3}(su)?gr[aą][zž]in|povrn|povra[cč]il|(vrn|vra[cč])\S*\s+(\S+\s+){0,3}(denar|znes|kupnin)|(denar|znes|kupnin)\S*\s+(\S+\s+){0,3}(vrn|vra[cč])/i;
 const talksAboutRefund = (t) => { const x = t.replace(/(https?:\/\/|www\.)\S+/gi, " "); return REFUND_HINT.test(x) && !/\b(10|20|30)\s?%/.test(x); };
 const ADMIN_ONLY = ["devolucao", "reclamacao", "troca", "danificado", "chargeback"];
 const ORDER = { PAID: "paga", PENDING: "por pagar", AUTHORIZED: "pagamento autorizado", PARTIALLY_PAID: "paga em parte", REFUNDED: "reembolsada", PARTIALLY_REFUNDED: "reembolsada em parte", VOIDED: "anulada",
