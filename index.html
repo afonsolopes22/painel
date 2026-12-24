@@ -2,10 +2,15 @@
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-4aJRDQvUCY2poDH47iBcq1yZAUyiE79oYmqxhQ+UWM0='; connect-src https://oswrflktvgxrnghmvzdy.supabase.co; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-9nos8rqZH8gpxqdKdBNNMLQ5lEfeNV39j1jGN7BRWBM='; connect-src https://oswrflktvgxrnghmvzdy.supabase.co; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
+<meta name="theme-color" content="#13233F">
+<meta name="apple-mobile-web-app-title" content="Meridian Helm">
+<link rel="manifest" href="app.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
 <title>Meridian Helm · Admin</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -92,7 +97,8 @@
   .item.done { opacity: .6; }
   .detail { min-height: 0; overflow: auto; }
   .bulk { position: sticky; bottom: 0; background: #fff; border-top: 1px solid var(--line); padding: 10px 14px; }
-  .bulk .btn { width: 100%; }
+  .bulk .btn { width: 100%; } .bulk .btn + .btn:not([hidden]) { margin-top: 8px; }
+  .login #paste { border-top: 1px solid var(--line); padding-top: 18px; }
   .back { display: none; }
   .case { padding: 24px 28px 28px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
   .info { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; min-width: 0; align-content: start; }
@@ -295,6 +301,7 @@ const CFG = window.TRUEHELM || {};
 const app = document.getElementById("app");
 const sb = CFG.supabaseUrl ? createClient(CFG.supabaseUrl, CFG.supabaseAnonKey) : null;
 const TZ = "Europe/Lisbon";
+const INSTALLED = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
 let me = null;        // email com login
 let view = "geral";
 let role = null; // "admin" ou "staff"
@@ -371,14 +378,32 @@ function showLogin(msg = "") {
       <input id="email" type="email" required autocomplete="email" placeholder="nome@exemplo.com">
       <button class="btn primary" type="submit">Enviar link de entrada</button>
       <p id="login-msg" role="status">${msg}</p>
-    </form></div>`;
+    </form>
+    ${INSTALLED ? `<form id="paste" hidden><label for="link">Cola aqui o link do email</label>
+      <p class="muted small">No email, carrega sem largar no link, escolhe Copiar e cola-o aqui. Só é preciso da primeira vez.</p>
+      <input id="link" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" required>
+      <button class="btn primary" type="submit">Entrar</button><p id="paste-msg" class="err" role="status"></p></form>` : ""}</div>`;
+  // A app instalada no iPhone não partilha a entrada com o Safari, onde o link do email abre.
+  const paste = document.getElementById("paste");
+  if (paste) paste.onsubmit = async (ev) => {
+    ev.preventDefault();
+    const out = document.getElementById("paste-msg");
+    let u = null;
+    try { u = new URL(document.getElementById("link").value.trim()); } catch { /* não é um link */ }
+    const token_hash = u?.origin === new URL(CFG.supabaseUrl).origin && u.searchParams.get("token");
+    if (!token_hash) { out.textContent = "Isto não é o link do email. Copia o link outra vez, sem o abrir."; return; }
+    out.textContent = "";
+    const { error } = await sb.auth.verifyOtp({ token_hash, type: u.searchParams.get("type") || "magiclink" });
+    if (error) out.textContent = "Esse link já foi usado ou passou do prazo. Pede outro.";
+  };
   document.getElementById("login").onsubmit = async (ev) => {
     ev.preventDefault();
     const email = document.getElementById("email").value.trim();
     const out = document.getElementById("login-msg");
     const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.href.split("#")[0] } });
     out.className = error ? "err" : "ok";
-    out.textContent = error ? `Não foi possível enviar: ${error.message}` : `Link enviado para ${email}. Abre-o neste mesmo browser.`;
+    out.textContent = error ? `Não foi possível enviar: ${error.message}` : paste ? `Link enviado para ${email}.` : `Link enviado para ${email}. Abre-o neste mesmo browser.`;
+    if (paste && !error) paste.hidden = false;
   };
 }
 async function logout() { await sb.auth.signOut(); showLogin(); }
@@ -953,7 +978,7 @@ async function viewCases() {
     <div data-pane="todo">${items.length + ready.length ? `<div class="panel inbox"><div class="list">
         ${items.length ? `<h2>À espera de ti</h2><div id="waiting"></div>` : ""}
         ${ready.length ? `<h2>Respostas prontas a enviar</h2><div id="ready"></div>` : ""}
-        <div class="bulk" hidden><button class="btn" id="close-selected"></button></div>
+        <div class="bulk" hidden><button class="btn" id="close-selected"></button><button class="btn danger" id="drop-selected"></button></div>
       </div><div class="detail"><button class="btn back">Voltar à lista</button></div></div>
       ${ready.length ? `<p class="muted small note">As respostas prontas são perguntas simples que o sistema não enviou sozinho. Não contam como caso.</p>` : ""}`
       : `<div class="panel empty">Nenhum caso à espera. Os casos novos aparecem aqui e no email das 9h.</div>`}</div>
@@ -983,11 +1008,11 @@ async function viewCases() {
     const days = draft ? daysSince(draft.created_at) : 0;
     const item = document.createElement("div");
     item.className = "item";
-    item.innerHTML = `${k && !locked(x) ? `<input type="checkbox" class="pick" aria-label="Selecionar ${esc(who)}">` : ""}<button class="open">
+    item.innerHTML = `${(k || canSend) && !locked(x) ? `<input type="checkbox" class="pick" aria-label="Selecionar ${esc(who)}">` : ""}<button class="open">
       <span class="l1"><b>${esc(who)}</b>${k?.urgent ? `<span class="chip red">Urgente</span>` : days >= OLD_DAYS ? `<span class="chip amber">há ${days} dias</span>` : `<span class="muted small">${esc(ago(x.row?.created_at || draft?.created_at))}</span>`}</span>
       <span class="l2">${esc([CATEGORY[k?.category || msg?.category], order].filter(Boolean).join(" · "))}</span>
       <span class="l2">${esc(k?.summary || msg?.customer_text || "")}</span></button>`;
-    const entry = { item, art: caseCard(x, names, canSend, busy.get(key(x)), locked(x), written && { last: written.get(x.store + "|" + msg?.message_id) },
+    const entry = { item, ready: !k, art: caseCard(x, names, canSend, busy.get(key(x)), locked(x), written && { last: written.get(x.store + "|" + msg?.message_id) },
       translations && msg && translations.filter((t) => t.store === x.store && t.message_id === msg.message_id)) };
     entry.art.hidden = true;
     entry.art.addEventListener("sent", () => { item.classList.add("done"); item.querySelector(".pick")?.remove(); const c = item.querySelector(".l1 > span"); c.className = "chip teal"; c.textContent = "Enviado"; });
@@ -995,15 +1020,22 @@ async function viewCases() {
     item.querySelector(".pick")?.addEventListener("change", refreshBulk);
     entries.push(entry); box.append(item); detail.append(entry.art);
   };
-  const bulk = wrap.querySelector(".bulk"), bulkBtn = wrap.querySelector("#close-selected");
-  const picked = () => entries.filter((e) => e.item.querySelector(".pick:checked"));
-  function refreshBulk() { const n = picked().length; bulk.hidden = !n; bulkBtn.textContent = `Marcar ${n} como ${n === 1 ? "resolvido" : "resolvidos"}`; }
+  const bulk = wrap.querySelector(".bulk"), bulkBtn = wrap.querySelector("#close-selected"), dropBtn = wrap.querySelector("#drop-selected");
+  const picked = (ready) => entries.filter((e) => e.ready === ready && e.item.querySelector(".pick:checked"));
+  function refreshBulk() {
+    const n = picked(false).length, d = picked(true).length;
+    bulk.hidden = !n && !d; bulkBtn.hidden = !n; dropBtn.hidden = !d;
+    bulkBtn.textContent = `Marcar ${n} como ${n === 1 ? "resolvido" : "resolvidos"}`; dropBtn.textContent = `Apagar ${d} ${d === 1 ? "rascunho" : "rascunhos"}`;
+  }
+  const leave = (e) => {
+    const at = entries.indexOf(e), wasOpen = !e.art.hidden;
+    entries.splice(at, 1); e.item.remove(); e.art.remove();
+    if (wasOpen && entries.length) show(entries[Math.min(at, entries.length - 1)], false);
+  };
   const closeCases = async (list) => {
     for (const e of list) {
       await q(sb.from("threads").update({ status: "closed" }).eq("store", e.art.dataset.store).eq("thread_id", e.art.dataset.thread));
-      const at = entries.indexOf(e), wasOpen = !e.art.hidden;
-      entries.splice(at, 1); e.item.remove(); e.art.remove();
-      if (wasOpen && entries.length) show(entries[Math.min(at, entries.length - 1)], false);
+      leave(e);
     }
     refreshBulk();
     if (!entries.length) render();
@@ -1017,10 +1049,20 @@ async function viewCases() {
     closeCases([e]).catch((err) => { b.disabled = false; b.textContent = "Marcar como resolvido"; fail(err); });
   });
   bulkBtn.onclick = () => {
-    const list = picked();
+    const list = picked(false);
     if (!confirm(`Marcar ${list.length} ${list.length === 1 ? "caso" : "casos"} como resolvido${list.length === 1 ? "" : "s"}?`)) return;
     bulkBtn.disabled = true;
     closeCases(list).catch(fail).finally(() => { bulkBtn.disabled = false; });
+  };
+  dropBtn.onclick = async () => {
+    const list = picked(true);
+    if (!confirm(`Apagar ${list.length} ${list.length === 1 ? "rascunho" : "rascunhos"}? Nada é enviado aos clientes.`)) return;
+    dropBtn.disabled = true; dropBtn.textContent = "A apagar. Demora até 1 minuto…";
+    await Promise.all(list.map((e) => e.art.dropDraft()));
+    if (!wrap.isConnected) return;
+    for (const e of list) if (e.art.dataset.dropped) leave(e);
+    dropBtn.disabled = false; refreshBulk();
+    if (!entries.length) render();
   };
   return wrap;
 }
@@ -1030,7 +1072,7 @@ const claimedOrder = (msg) => (`${msg?.subject || ""}\n${msg?.customer_text || "
 
 function decisionChip(d) {
   if (d.status === "sent") return [d.edited ? "Editado e enviado" : "Aprovado e enviado", "teal"];
-  if (d.status === "rejected") return ["Rascunho rejeitado", ""];
+  if (d.status === "rejected") return ["Rascunho apagado", ""];
   if (d.status === "failed") return ["Não enviado", "red"];
   return ["A tratar…", "amber"];
 }
@@ -1078,7 +1120,7 @@ function caseCard({ store, thread_id, row, k, msg, draft }, names, canSend, pend
         <label><input type="radio" name="${id}" value="not_full"> Não</label>
         <label><input type="radio" name="${id}" value="owner_agreed"> Sim, e o dono da loja já concordou</label></fieldset>
       <div class="bar"><button class="btn primary send" type="submit">Aprovar e enviar</button>
-        ${draft ? `<button class="btn danger reject" type="button">Rejeitar rascunho</button>` : ""}
+        ${draft ? `<button class="btn danger reject" type="button">Apagar rascunho</button>` : ""}
         <span class="small say" role="status"></span></div>
     </form>` : draft?.body ? `<div><h3>Rascunho</h3><div class="quote mine">${esc(draft.body)}</div><div class="pt reply-pt" hidden><b>O que diz, em português</b><p></p></div>${locked ? "" : `<p class="muted small note">Para o mudar ou enviar, abre a conversa no Gmail da loja.</p>`}</div>` : ""}
     ${locked ? `<p class="todo">Reembolsos e trocas: só o Gonçalo responde a este caso.</p>` : ""}`;
@@ -1155,7 +1197,7 @@ function caseCard({ store, thread_id, row, k, msg, draft }, names, canSend, pend
         art.dispatchEvent(new Event("sent"));
         return;
       }
-      if (d.status === "rejected") { working = false; text.value = ""; pt.hidden = true; replyPtOf = null; refreshTr(); text.placeholder = k ? "Rascunho apagado. Escreve outra resposta ou marca o caso como resolvido." : "Rascunho apagado. Podes escrever outra resposta; se não, isto sai da lista."; reject?.remove(); tell(d.result, "ok"); refresh(); return; }
+      if (d.status === "rejected") { working = false; art.dataset.dropped = "1"; text.value = ""; pt.hidden = true; replyPtOf = null; refreshTr(); text.placeholder = k ? "Rascunho apagado. Escreve outra resposta ou marca o caso como resolvido." : "Rascunho apagado. Podes escrever outra resposta; se não, isto sai da lista."; reject?.remove(); tell(d.result, "ok"); refresh(); return; }
       if (d.status === "failed") { working = false; if (d.result === REFUND_QUESTION) asked = true; tell(d.result, "err"); refresh(); return; }
       if (Date.now() - started > 5 * 60000) { tell("O servidor não está a responder. O pedido fica guardado e segue quando ele voltar: não carregues outra vez.", "err"); return; }
     }
@@ -1172,7 +1214,8 @@ function caseCard({ store, thread_id, row, k, msg, draft }, names, canSend, pend
     }
   };
   form.onsubmit = (ev) => { ev.preventDefault(); if (!send.disabled) ask("approve"); };
-  if (reject) reject.onclick = () => ask("reject");
+  art.dropDraft = () => ask("reject");
+  if (reject) reject.onclick = art.dropDraft;
   text.oninput = () => { refreshTr(); refresh(); };
   refund.onchange = refresh;
   const say2 = (t, cls = "muted") => { wrote.className = "small wrote " + cls; wrote.textContent = t; };
