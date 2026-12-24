@@ -2,7 +2,7 @@
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-G9FbDHA0Re5QSeJJyx+ErT8aUUIcL0r/8FUi1QKiMeQ='; connect-src https://oswrflktvgxrnghmvzdy.supabase.co; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-v+5fNLZi+T/MOpalBw+QOx+DOEloRxqRp+xPJ0TfHrM='; connect-src https://oswrflktvgxrnghmvzdy.supabase.co; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
@@ -231,6 +231,8 @@
   input[type="checkbox"], input[type="radio"] { width: 16px; height: 16px; min-height: 0; accent-color: var(--teal); flex: none; vertical-align: -2px; }
   .person { display: flex; gap: 10px 14px; align-items: center; padding: 16px 20px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
   .person:last-child { border-bottom: 0; }
+  .owner { display: grid; gap: 10px; justify-items: start; } .owner form { display: grid; gap: 12px; width: 100%; max-width: 460px; background: var(--sunk); border-radius: var(--r-sm); padding: 16px; }
+  .owner label { display: grid; gap: 4px; font-weight: 500; } .owner .bar { display: flex; gap: 10px; flex-wrap: wrap; }
   .person b { overflow-wrap: anywhere; }
 
   .login { max-width: 420px; margin: 12vh auto; padding: 32px; }
@@ -290,6 +292,7 @@
     <button data-view="casos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 13h4l2 3h4l2-3h4"/><path d="M5.5 5h13L21 13v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-5z"/></svg>Casos<span class="count" id="n-casos" hidden></span></button>
     <button data-view="atividade"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Atividade</button>
     <button data-view="lojas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9l1.5-5h13L20 9M4 9v11h16V9M4 9h16M10 20v-6h4v6"/></svg>Lojas</button>
+    <button data-view="clientes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="11" r="2"/><path d="M5.8 16c.6-1.500 1.800-2.200 3.200-2.200s2.600.7 3.200 2.200M15 10h3M15 13.500h3"/></svg>Clientes</button>
     <button data-view="equipa"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M3 20c.8-3.6 3-5.5 6-5.5s5.200 1.900 6 5.500M16 5a3.500 3.500 0 0 1 0 6.500M18 15c1.600.8 2.600 2.500 3 5"/></svg>Funcionários</button>
     <button data-view="faturacao"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/></svg>Faturação</button>
   </nav>
@@ -309,6 +312,7 @@ const CFG = window.TRUEHELM || {};
 const app = document.getElementById("app");
 const sb = CFG.supabaseUrl ? createClient(CFG.supabaseUrl, CFG.supabaseAnonKey) : null;
 const TZ = "Europe/Lisbon";
+const CLIENT_AREA = "https://meridianhelm.com/app/";
 const INSTALLED = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
 let me = null;        // email com login
 let view = "geral";
@@ -364,7 +368,7 @@ async function start() {
   role = await q(sb.rpc("my_role"));
   if (!role) {
     app.innerHTML = `<div class="panel login"><h1>Sem acesso</h1><p>O email <b>${esc(me)}</b> ainda não está autorizado.</p>
-      <p class="muted">Pede ao Gonçalo para te dar acesso na página Funcionários.</p><button class="btn" id="out">Sair</button></div>`;
+      <p class="muted">Pede ao Gonçalo para te dar acesso na página Funcionários.</p><p class="muted">Store owner? Your account is at <a href="${CLIENT_AREA}">meridianhelm.com/app</a>.</p><button class="btn" id="out">Sair</button></div>`;
     document.getElementById("out").onclick = logout;
     return;
   }
@@ -373,7 +377,7 @@ async function start() {
   if (role === "staff") {
     // Funcionário: só Casos e Atividade das lojas dele (a base de dados já filtra o resto).
     view = "casos";
-    document.querySelectorAll('nav [data-view="geral"], nav [data-view="lojas"], nav [data-view="faturacao"], nav [data-view="equipa"]').forEach((b) => b.remove());
+    document.querySelectorAll('nav [data-view="geral"], nav [data-view="lojas"], nav [data-view="faturacao"], nav [data-view="clientes"], nav [data-view="equipa"]').forEach((b) => b.remove());
   }
   render();
 }
@@ -434,7 +438,7 @@ async function render() {
   app.innerHTML = `<p class="muted">A carregar…</p>`;
   try {
     const head = await statusLine();
-    const body = await ({ geral: viewHome, lojas: viewStores, atividade: viewActivity, casos: viewCases, equipa: viewTeam, faturacao: viewBilling })[view]();
+    const body = await ({ geral: viewHome, lojas: viewStores, atividade: viewActivity, casos: viewCases, clientes: viewClients, equipa: viewTeam, faturacao: viewBilling })[view]();
     app.innerHTML = head;
     app.append(body);
     fitInbox();
@@ -450,7 +454,7 @@ addEventListener("resize", fitInbox);
 document.fonts?.ready.then(fitInbox);
 
 // ------------------------------------------------------------------ topo da página
-const TITLES = { geral: "Visão geral", casos: "Casos", atividade: "Atividade", lojas: "Lojas", equipa: "Funcionários", faturacao: "Faturação" };
+const TITLES = { geral: "Visão geral", casos: "Casos", atividade: "Atividade", lojas: "Lojas", clientes: "Clientes", equipa: "Funcionários", faturacao: "Faturação" };
 const PLAN = { fundador: "Founding", normal: "Standard", pro: "Pro", interno: "Interno" };
 async function statusLine() {
   const [waiting, control, problems, last, rounds, active] = await Promise.all([
@@ -673,6 +677,52 @@ async function viewTeam() {
     form.querySelector("#staff-msg").hidden = chosen.length > 0;
     if (!chosen.length) return;
     try { await q(sb.from("staff").upsert({ email, stores: chosen })); render(); } catch (e) { fail(e); }
+  };
+  return sec;
+}
+
+// ------------------------------------------------------------------ Clientes (donos das lojas)
+async function viewClients() {
+  const sec = document.createElement("section");
+  const clients = await q(sb.from("clients").select("email, name, stores").order("name")).catch(() => null);
+  if (!clients) { sec.innerHTML = `<div class="panel empty">Falta atualizar o servidor para ligar a área do cliente.</div>`; return sec; }
+  const stores = await q(sb.from("stores").select("slug, config").order("slug"));
+  const names = Object.fromEntries(stores.map((s) => [s.slug, s.config.name]));
+  sec.innerHTML = `<div class="team"><div>
+      <div class="panel">${clients.length ? clients.map((c) => `<div class="person"><div class="grow"><b>${esc(c.name || c.email)}</b><br><span class="muted">${esc(c.email)}</span><br>
+          ${c.stores.length ? `<span class="muted">${c.stores.map((s) => esc(names[s] || s)).join(", ")}</span>` : `<span class="chip red">Sem loja: não vê nada</span>`}</div>
+          <button class="btn" data-edit="${esc(c.email)}">Mudar</button><button class="btn danger" data-del="${esc(c.email)}">Tirar acesso</button></div>`).join("")
+        : `<p class="empty">Ainda não há clientes com acesso.</p>`}</div>
+      <p class="muted small note">Entram em <a href="${CLIENT_AREA}" target="_blank" rel="noopener">meridianhelm.com/app</a> com o email deles e um código. Veem só as lojas escolhidas: os emails enviados, os números e os reembolsos à espera do OK. Não veem rascunhos, notas internas nem as outras lojas.</p></div>
+      <form id="client-form" class="panel"><h2>Adicionar ou mudar</h2>
+        <div class="field"><label for="client-name">Nome</label><input id="client-name" required maxlength="80" placeholder="Ivan"></div>
+        <div class="field"><label for="client-email">Email do dono</label><input id="client-email" type="email" required placeholder="nome@exemplo.com"></div>
+        <fieldset class="pick-stores"><legend>Lojas dele</legend>
+          ${stores.map((s) => `<label><input type="checkbox" name="st" value="${esc(s.slug)}"> ${esc(s.config.name)}${s.config.client_name ? ` <span class="muted small">(${esc(s.config.client_name)})</span>` : ""}</label>`).join("")}
+        </fieldset>
+        <p class="err small" id="client-msg" role="alert"></p>
+        <button class="btn primary" type="submit">Guardar</button>
+      </form></div>`;
+  const form = sec.querySelector("#client-form"), msg = sec.querySelector("#client-msg");
+  sec.querySelectorAll("[data-edit]").forEach((b) => b.onclick = () => {
+    const c = clients.find((x) => x.email === b.dataset.edit);
+    form.querySelector("#client-email").value = c.email; form.querySelector("#client-name").value = c.name;
+    form.querySelectorAll('[name="st"]').forEach((cb) => cb.checked = c.stores.includes(cb.value));
+    form.scrollIntoView({ behavior: "smooth", block: "center" });
+  });
+  sec.querySelectorAll("[data-del]").forEach((b) => b.onclick = async () => {
+    if (!confirm(`Tirar o acesso a ${b.dataset.del}? Deixa logo de ver as lojas.`)) return;
+    try { await q(sb.from("clients").delete().eq("email", b.dataset.del)); render(); } catch (e) { fail(e); }
+  });
+  form.onsubmit = async (ev) => {
+    ev.preventDefault();
+    const email = form.querySelector("#client-email").value.trim().toLowerCase(), name = form.querySelector("#client-name").value.trim();
+    const chosen = [...form.querySelectorAll('[name="st"]:checked')].map((cb) => cb.value);
+    if (!chosen.length) { msg.textContent = "Escolhe pelo menos uma loja."; return; }
+    // Uma loja com a ficha de outro dono é quase sempre engano, e mostrava emails de clientes a quem não deve.
+    const owners = new Set(chosen.map((s) => stores.find((x) => x.slug === s)?.config.client_name).filter(Boolean));
+    if (owners.size > 1 && !confirm(`Estas lojas são de donos diferentes (${[...owners].join(", ")}). ${name} vai ver os emails de todas. Confirmas?`)) return;
+    try { await q(sb.from("clients").upsert({ email, name, stores: chosen })); render(); } catch (e) { msg.textContent = `Não foi guardado: ${e.message}`; }
   };
   return sec;
 }
@@ -945,7 +995,7 @@ const byThread = (rows) => { const m = new Map(); for (const r of rows) { const 
 // O que está à espera de alguém: casos e respostas prontas. Usado em Casos e na Visão geral.
 async function loadQueue() {
   const since = new Date(Date.now() - DRAFT_DAYS * 86400000).toISOString().replace("Z", "+00:00");
-  const [waiting, cases, offers, stores, draftRows, decisions, rewrites, translations] = await Promise.all([
+  const [waiting, cases, offers, stores, draftRows, decisions, rewrites, translations, refunds, owners] = await Promise.all([
     q(sb.from("threads").select("store, thread_id").eq("status", "waiting_goncalo")),
     q(sb.from("cases").select("store, thread_id, created_at, case_json").order("created_at", { ascending: false }).limit(500)),
     q(sb.from("accepted_offers").select("*").order("id", { ascending: false }).limit(20)),
@@ -955,6 +1005,8 @@ async function loadQueue() {
     q(sb.from("approvals").select("*").order("id", { ascending: false }).limit(20)).catch(() => null),
     q(sb.from("rewrites").select("*").order("id", { ascending: false }).limit(100)).catch(() => null),
     q(sb.from("translations").select("*").order("id", { ascending: false }).limit(200)).catch(() => null),
+    q(sb.from("refund_requests").select("*").order("id", { ascending: false }).limit(200)).catch(() => null),
+    q(sb.from("clients").select("name, stores")).catch(() => null),
   ]);
   const canSend = decisions !== null;
   const names = Object.fromEntries(stores.map((s) => [s.slug, s.config.name]));
@@ -982,11 +1034,11 @@ async function loadQueue() {
   const written = rewrites && new Map();
   const refused = (w) => (decisions || []).some((d) => d.status === "rejected" && d.message_id === w.message_id && d.finished_at > w.finished_at);
   for (const w of [...(rewrites || [])].reverse()) refused(w) ? written.delete(w.store + "|" + w.message_id) : written.set(w.store + "|" + w.message_id, w);
-  return { items, ready, offers, decisions, canSend, names, key, msgRows, busy, stores, written, translations };
+  return { items, ready, offers, decisions, canSend, names, key, msgRows, busy, stores, written, translations, refunds, owners };
 }
 
 async function viewCases() {
-  const { items, ready, offers, decisions, canSend, names, key, msgRows, busy, written, translations } = await loadQueue();
+  const { items, ready, offers, decisions, canSend, names, key, msgRows, busy, written, translations, refunds, owners } = await loadQueue();
   const wrap = document.createElement("section");
   // Reembolsos e trocas são só do admin. As regras verdadeiras estão na base de dados e no servidor.
   const adminOnly = new Set();
@@ -1035,7 +1087,8 @@ async function viewCases() {
       <span class="l2">${esc([CATEGORY[k?.category || msg?.category], order].filter(Boolean).join(" · "))}</span>
       <span class="l2">${esc(k?.summary || msg?.customer_text || "")}</span></button>`;
     const entry = { item, ready: !k, art: caseCard(x, names, canSend, busy.get(key(x)), locked(x), written && { last: written.get(x.store + "|" + msg?.message_id) },
-      translations && msg && translations.filter((t) => t.store === x.store && t.message_id === msg.message_id)) };
+      translations && msg && translations.filter((t) => t.store === x.store && t.message_id === msg.message_id),
+      role === "admin" && refunds && owners && k && { last: refunds.find((f) => f.store === x.store && f.thread_id === x.thread_id && f.status !== "cancelled"), names: owners.filter((c) => c.stores.includes(x.store)).map((c) => c.name || "o dono") }) };
     entry.art.hidden = true;
     entry.art.addEventListener("sent", () => { item.classList.add("done"); item.querySelector(".pick")?.remove(); const c = item.querySelector(".l1 > span"); c.className = "chip teal"; c.textContent = "Enviado"; });
     item.querySelector(".open").onclick = () => show(entry);
@@ -1099,7 +1152,49 @@ function decisionChip(d) {
   return ["A tratar…", "amber"];
 }
 
-function caseCard({ store, thread_id, row, k, msg, draft }, names, canSend, pending, locked, claude, translated) {
+// Reembolsos: pede-se o OK ao dono na área dele, em vez de por mensagem.
+const REASONS = { danificado: "Damaged item", nao_recebida: "Parcel not received", logistica: "Lost in transit", cancelamento: "Cancelled before shipping", devolucao: "Return", troca: "Wrong item", reclamacao: "Complaint" };
+function ownerBox(art, { store, thread_id, k, msg }, owner) {
+  const box = document.createElement("div"); box.className = "owner";
+  const showLast = (f) => {
+    const who = owner.names.join(" e ") || "O dono", what = [f.amount, f.order_name].filter(Boolean).join(", ");
+    const [label, tone, text] = f.status === "approved" ? ["Dono aprovou", "teal", `${f.decided_by} aprovou ${what}, ${fmtDate(f.decided_at)}. Já podes responder e reembolsar na Shopify.`]
+      : f.status === "declined" ? ["Dono recusou", "red", `${f.decided_by} recusou ${what}, ${fmtDate(f.decided_at)}. Não confirmes o reembolso.`]
+      : ["À espera do dono", "amber", `Pedido a ${who}: ${what}, ${ago(f.requested_at)}. Recebes um email quando responder.`];
+    box.innerHTML = `<h3>Reembolso</h3><p><span class="chip ${tone}">${label}</span> ${esc(text)}</p>${f.decision_note ? `<p class="muted">Nota do dono: ${esc(f.decision_note)}</p>` : ""}${f.status === "pending" ? `<button class="btn" type="button">Cancelar pedido</button>` : ""}`;
+    if (f.status === "approved") art.dataset.owner = "ok";
+    box.querySelector("button")?.addEventListener("click", async (ev) => {
+      ev.currentTarget.disabled = true;
+      try { await q(sb.from("refund_requests").update({ status: "cancelled" }).eq("id", f.id)); showAsk(); } catch (e) { showLast(f); box.insertAdjacentHTML("beforeend", `<p class="err small">Erro: ${esc(e.message)}</p>`); }
+    });
+  };
+  const showAsk = () => {
+    box.innerHTML = `<button class="btn" type="button">Pedir OK do reembolso ao dono</button>`;
+    box.querySelector("button").onclick = () => {
+      if (!owner.names.length) { box.insertAdjacentHTML("beforeend", `<p class="err small">O dono desta loja ainda não tem acesso. Cria-o primeiro em Clientes.</p>`); box.querySelector("button").disabled = true; return; }
+      box.innerHTML = `<form><h3>Pedir OK a ${esc(owner.names.join(" e "))}</h3>
+        <label>Valor a reembolsar<input class="input" name="amount" required maxlength="40" placeholder="49,90 €" value="${esc(k?.order_total || "")}"></label>
+        <label>Motivo<select class="input" name="reason">${[...new Set([REASONS[k?.category] || "Damaged item", ...Object.values(REASONS), "Changed their mind"])].map((x) => `<option>${x}</option>`).join("")}</select></label>
+        <label>Explicação para o dono, em inglês (opcional)<textarea class="input" name="note" rows="3" maxlength="600" placeholder="She sent two photos, the glass is broken."></textarea></label>
+        <div class="bar"><button class="btn primary" type="submit">Enviar pedido</button><button class="btn" type="button">Voltar</button></div><p class="err small" role="alert"></p></form>`;
+      const form = box.querySelector("form");
+      form.querySelector('[type="button"]').onclick = showAsk;
+      form.onsubmit = async (ev) => {
+        ev.preventDefault();
+        const data = Object.fromEntries(new FormData(form)), send = form.querySelector('[type="submit"]'); send.disabled = true;
+        try {
+          const [f] = await q(sb.from("refund_requests").insert({ store, thread_id, order_name: msg?.order_name || k?.order_name || null, customer_email: k?.customer_email || msg?.customer_email || null,
+            amount: data.amount.trim(), reason: data.reason, note: data.note.trim() || null, requested_by: me }).select());
+          showLast(f);
+        } catch (e) { send.disabled = false; form.querySelector(".err").textContent = /one_open/.test(e.message) ? "Já há um pedido à espera do dono para este cliente." : `Erro: ${e.message}`; }
+      };
+    };
+  };
+  owner.last ? showLast(owner.last) : showAsk();
+  return box;
+}
+
+function caseCard({ store, thread_id, row, k, msg, draft }, names, canSend, pending, locked, claude, translated, owner) {
   const can = canSend && !locked;
   const art = document.createElement("article");
   art.className = "case";
@@ -1146,6 +1241,7 @@ function caseCard({ store, thread_id, row, k, msg, draft }, names, canSend, pend
         <span class="small say" role="status"></span></div>
     </form>` : draft?.body ? `<div><h3>Rascunho</h3><div class="quote mine">${esc(draft.body)}</div><div class="pt reply-pt" hidden><b>O que diz, em português</b><p></p></div>${locked ? "" : `<p class="muted small note">Para o mudar ou enviar, abre a conversa no Gmail da loja.</p>`}</div>` : ""}
     ${locked ? `<p class="todo">Reembolsos e trocas: só o Gonçalo responde a este caso.</p>` : ""}`;
+  if (owner) art.querySelector(".facts").after(ownerBox(art, { store, thread_id, k, msg }, owner));
   // Ver em português: só para ler. O que se envia é sempre o texto da caixa.
   const box = art.querySelector("textarea.answer"), current = () => (box ? box.value : draft?.body || "").trim();
   const customerPt = art.querySelector(".customer-pt"), replyPt = art.querySelector(".reply-pt");
@@ -1194,6 +1290,7 @@ function caseCard({ store, thread_id, row, k, msg, draft }, names, canSend, pend
   const send = form.querySelector(".send"), reject = form.querySelector(".reject"), say = form.querySelector(".say");
   const answer = () => refund.hidden ? null : refund.querySelector("input:checked")?.value || null;
   let working = false, writing = false, asked = Boolean(decision.full_refund);
+  if (art.dataset.owner) refund.querySelector('[value="owner_agreed"]').checked = true; // o dono já respondeu na área dele
   const pt = replyPt, tellBox = form.querySelector(".tell textarea"), write = form.querySelector(".write"), wrote = form.querySelector(".wrote");
   const refresh = () => {
     refund.hidden = !asked && !talksAboutRefund(text.value);
@@ -1243,7 +1340,7 @@ function caseCard({ store, thread_id, row, k, msg, draft }, names, canSend, pend
   const say2 = (t, cls = "muted") => { wrote.className = "small wrote " + cls; wrote.textContent = t; };
   const showWritten = (w) => {
     text.value = w.reply_text; asked = Boolean(w.full_refund || decision.full_refund);
-    refund.querySelectorAll("input").forEach((i) => { i.checked = false; });
+    refund.querySelectorAll("input").forEach((i) => { i.checked = Boolean(art.dataset.owner) && i.value === "owner_agreed"; });
     showReplyPt(w.translation, w.reply_text); refreshTr();
     if (w.note) say2(`Atenção: ${w.note}`, "todo"); else say2("Escrito. Confirma a tradução e envia, ou diz o que mudar.", "ok");
   };
