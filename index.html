@@ -46,7 +46,6 @@
 
   /* página */
   main { padding: 30px 36px 64px; min-width: 0; }
-  main > section, main > .page { max-width: 1240px; }
   .page { display: flex; align-items: center; gap: 8px 20px; flex-wrap: wrap; margin-bottom: 24px; }
   h1 { font-size: 27px; line-height: 1.2; font-weight: 700; letter-spacing: -.015em; }
   .state { margin-left: auto; font-size: 13.5px; color: var(--muted); display: flex; align-items: center; gap: 8px; }
@@ -94,6 +93,7 @@
   .bulk .btn { width: 100%; }
   .back { display: none; }
   .case { padding: 24px 28px 28px; display: grid; gap: 20px; }
+  .info { display: grid; gap: 20px; min-width: 0; align-content: start; }
   .case-head { display: flex; gap: 6px 14px; align-items: flex-start; }
   .case-head h2 { font-size: 21px; font-weight: 700; letter-spacing: -.01em; overflow-wrap: anywhere; }
   .case-head .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
@@ -178,6 +178,19 @@
   .login form { display: grid; gap: 12px; margin-top: 18px; }
   .login input { border: 1px solid #C9D3D8; border-radius: var(--r-sm); padding: 10px 12px; }
 
+  @media (min-width: 1600px) {
+    .inbox { grid-template-columns: 420px minmax(0, 1fr); }
+    .case:has(> :nth-child(2)) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0; padding: 0; min-height: calc(100vh - 192px); }
+    .case:has(> :nth-child(2)) > * { padding: 24px 28px 28px; }
+    .case > .info + * { border-left: 1px solid var(--line); }
+    .case > .todo { grid-column: 1 / -1; border-radius: 0; padding: 14px 28px; }
+    .reply { align-content: start; grid-template-rows: auto; }
+    .reply textarea { max-height: calc(100vh - 460px); min-height: 320px; }
+    .quote { max-width: none; max-height: 46vh; }
+    .stores { grid-template-columns: repeat(auto-fill, minmax(min(100%, 760px), 1fr)); }
+    .team { grid-template-columns: minmax(0, 1fr) 440px; }
+    .store-form fieldset { grid-template-columns: repeat(3, 1fr); }
+  }
   @media (max-width: 1100px) { .inbox { grid-template-columns: 290px minmax(0, 1fr); } .team { grid-template-columns: 1fr; } }
   @media (max-width: 860px) {
     body:has(#top:not([hidden])) { display: block; }
@@ -844,7 +857,7 @@ function caseCard({ store, thread_id, row, k, msg, draft }, names, canSend, pend
   const order = msg?.order_name || k?.order_name;
   const who = k?.customer_name || msg?.sender || "", mail = k?.customer_email || msg?.customer_email || "";
   const [first, ...rest] = (msg?.order_info || "").replace(/pagamento (\w+)|envio (\w+)/g, (_, a, b) => ORDER[a || b] || (a || b).toLowerCase()).split("\n");
-  art.innerHTML = `
+  art.innerHTML = `<div class="info">
     <div class="case-head"><div class="grow"><h2>${esc(who)}</h2>
         <p class="muted">${esc([mail !== who && mail, names[store] || store].filter(Boolean).join(" · "))}</p>
         <div class="chips">${k?.urgent ? `<span class="chip red">Urgente</span>` : ""}<span class="chip">${esc(CATEGORY[k?.category || msg?.category] || "Outro")}</span>${old ? `<span class="chip amber">Resposta com ${age} dias</span>` : ""}</div></div>
@@ -856,7 +869,7 @@ function caseCard({ store, thread_id, row, k, msg, draft }, names, canSend, pend
       ${first ? `<div><dt>Estado</dt><dd>${esc(first)}</dd></div>` : order ? `<div><dt>Estado</dt><dd class="muted">Não guardado, vê na Shopify</dd></div>` : ""}
     </dl>
     <div><h3>O cliente escreveu <span class="muted small">${esc(fmtDate(msg?.claimed_at || row?.created_at))}</span></h3>
-      <div class="quote">${msg?.subject ? `<b>${esc(msg.subject)}</b>\n` : ""}${esc(msg?.customer_text || "(texto não guardado, vê no Gmail da loja)")}</div></div>
+      <div class="quote">${msg?.subject ? `<b>${esc(msg.subject)}</b>\n` : ""}${esc(msg?.customer_text || "(texto não guardado, vê no Gmail da loja)")}</div></div></div>
     ${can && msg ? `<form class="reply">
       <div><h3><label for="${id}">A tua resposta</label></h3>
       <textarea id="${id}" placeholder="Não há rascunho. Escreve aqui a resposta.">${esc(draft?.body || "")}</textarea></div>
