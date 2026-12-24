@@ -10,149 +10,210 @@
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
   :root {
-    --bg: #EEF2F1; --surface: #FFFFFF; --ink: #13293D; --muted: #5B6B76; --line: #D5DEDC;
-    --teal: #0E7A70; --teal-tint: #D7EAE6; --amber: #9A6414; --amber-tint: #F6E7CC;
-    --red: #A8322D; --red-tint: #F5DDDB;
-    --r: 10px; --r-sm: 6px;
+    --bg: #F4F6F7; --surface: #FFFFFF; --sunk: #F7F9F9; --ink: #13233F; --muted: #5D6B7C; --line: #E1E7E9;
+    --teal: #0E7A70; --teal-dark: #0B635B; --teal-tint: #E0F0ED; --amber: #8A5A10; --amber-tint: #FBF0DB;
+    --red: #A8322D; --red-tint: #FBE6E4; --navy: #13233F;
+    --r: 14px; --r-sm: 9px;
   }
   * { box-sizing: border-box; }
   html { -webkit-text-size-adjust: 100%; }
-  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 "Instrument Sans", system-ui, sans-serif;
-         font-variant-numeric: tabular-nums; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.55 "Instrument Sans", system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+  body:has(#top:not([hidden])) { display: grid; grid-template-columns: 232px minmax(0, 1fr); min-height: 100vh; }
   button, input, select, textarea { font: inherit; color: inherit; }
   a { color: var(--teal); }
   :focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
   [hidden] { display: none !important; }
-
-  .top { background: var(--ink); color: #fff; }
-  .top-in { max-width: 1120px; margin: 0 auto; padding: 0 20px; display: flex; align-items: center; gap: 24px; min-height: 56px; flex-wrap: wrap; }
-  .brand { font-weight: 700; font-size: 17px; letter-spacing: .01em; display: flex; align-items: center; gap: 8px; }
-  .brand svg { width: 20px; height: 20px; }
-  nav { display: flex; gap: 4px; flex: 1; flex-wrap: wrap; }
-  nav button { background: none; border: 0; color: #C9D6DF; padding: 8px 12px; border-radius: var(--r-sm); cursor: pointer; font-weight: 500; }
-  nav button[aria-current="page"] { color: #fff; background: rgba(255,255,255,.12); }
-  nav button:hover { color: #fff; }
-  .who { color: #C9D6DF; font-size: 13px; display: flex; gap: 10px; align-items: center; }
-  .who button { background: none; border: 1px solid rgba(255,255,255,.3); color: #fff; border-radius: var(--r-sm); padding: 4px 10px; cursor: pointer; }
-
-  main { max-width: 1120px; margin: 0 auto; padding: 28px 20px 80px; }
-  .status { font-size: clamp(22px, 3.2vw, 32px); line-height: 1.2; font-weight: 600; margin: 4px 0 6px; max-width: 30ch; }
-  .status-sub { color: var(--muted); margin: 0 0 28px; }
-  h2 { font-size: 20px; margin: 0; }
-  .bar { display: flex; align-items: center; gap: 12px; margin: 0 0 14px; flex-wrap: wrap; }
-  .bar .grow { flex: 1; }
-  .panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); }
+  h1, h2, h3, h4, p { margin: 0; }
   .muted { color: var(--muted); }
   .small { font-size: 13px; }
-
-  .btn { border: 1px solid var(--line); background: var(--surface); border-radius: var(--r-sm); padding: 7px 14px; cursor: pointer; font-weight: 500; white-space: nowrap; }
-  .btn:hover { border-color: var(--muted); }
-  .btn.primary { background: var(--teal); border-color: var(--teal); color: #fff; }
-  .btn.primary:hover { background: #0B655D; }
-  .btn.danger { color: var(--red); }
-  .btn:disabled { opacity: .5; cursor: default; }
-
-  .stores { display: grid; gap: 14px; }
-  .store { padding: 18px 20px; display: grid; grid-template-columns: 1fr auto; gap: 8px 20px; align-items: start; }
-  .store h3 { margin: 0; font-size: 18px; }
-  .store .meta { color: var(--muted); font-size: 13px; }
-  .store .controls { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; align-items: center; }
-  .store .job { grid-column: 1 / -1; }
-  .chip { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 13px; font-weight: 500; }
-  .chip.teal { background: var(--teal-tint); color: var(--teal); }
-  .chip.amber { background: var(--amber-tint); color: var(--amber); }
-  .chip.red { background: var(--red-tint); color: var(--red); }
-  .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
-  pre.out { background: #F4F7F6; border: 1px solid var(--line); border-radius: var(--r-sm); padding: 10px 12px; margin: 8px 0 0;
-            white-space: pre-wrap; word-break: break-word; font: 13px/1.45 ui-monospace, Menlo, Consolas, monospace; max-height: 260px; overflow: auto; }
-
-  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: var(--r-sm); overflow: hidden; }
-  .seg button { border: 0; background: var(--surface); padding: 6px 12px; cursor: pointer; }
-  .seg button[aria-pressed="true"] { background: var(--ink); color: #fff; }
-
-  table { width: 100%; border-collapse: collapse; }
-  th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
-  th { font-weight: 600; font-size: 13px; color: var(--muted); }
-  tbody tr.click { cursor: pointer; }
-  tbody tr.click:hover { background: #F6F9F8; }
-  tr.detail td { background: #F8FAF9; }
-  .scroll { overflow-x: auto; }
-  .num { text-align: right; }
-  table.bill tr.sub td:first-child { padding-left: 32px; }
-  table.bill tr.sub td { color: var(--muted); }
-  table.bill tr.client td { border-top: 1px solid var(--line); }
-  table.bill .caret { display: inline-block; width: 1em; color: var(--teal); }
-  .thread { display: grid; gap: 10px; max-width: 76ch; }
-  .msg { border-left: 3px solid var(--line); padding: 2px 0 2px 12px; white-space: pre-wrap; word-break: break-word; }
-  .msg.client { border-color: var(--muted); }
-  .msg.sent { border-color: var(--teal); }
-  .msg.draft { border-color: var(--amber); }
-  .msg b { display: block; font-size: 13px; color: var(--muted); font-weight: 600; margin-bottom: 2px; white-space: normal; }
-
-  .cases { display: grid; gap: 12px; }
-  .case { padding: 16px 20px; }
-  .case h3 { margin: 0 0 4px; font-size: 16px; }
-  .case p { margin: 6px 0 0; max-width: 80ch; }
-  .case .todo { background: var(--amber-tint); border-radius: var(--r-sm); padding: 8px 12px; }
-
-  .case h4 { margin: 14px 0 4px; font-size: 13px; color: var(--muted); font-weight: 600; }
-  .case-cols { display: grid; grid-template-columns: 1.4fr 1fr; gap: 0 18px; }
-  .quote { background: #F4F7F6; border: 1px solid var(--line); border-radius: var(--r-sm); padding: 10px 12px; white-space: pre-wrap;
-           overflow-wrap: anywhere; max-height: 240px; overflow: auto; }
-  .reply { display: grid; gap: 8px; margin-top: 16px; }
-  .reply textarea { border: 1px solid var(--line); border-radius: var(--r-sm); padding: 10px 12px; width: 100%; resize: vertical; line-height: 1.5; }
-  .reply textarea:read-only { background: #F4F7F6; color: var(--muted); }
-  .reply .refund { background: var(--amber-tint); border-radius: var(--r-sm); padding: 10px 12px; display: flex; flex-wrap: wrap; gap: 4px 20px; align-items: center; }
-  .reply .refund legend { float: left; font-size: 15px; margin: 0; }
-  .reply .todo { margin: 0; }
-  .case summary { cursor: pointer; }
-  .case summary .head { font-weight: 600; }
-  .reply .bar { margin: 4px 0 0; }
-
-  form.store-form { padding: 22px; display: grid; gap: 22px; max-width: 760px; }
-  fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 14px; }
-  legend { font-weight: 600; font-size: 16px; margin-bottom: 4px; padding: 0; }
-  .field { display: grid; gap: 4px; }
-  .field label { font-weight: 500; }
-  .field .help { color: var(--muted); font-size: 13px; }
-  .field input, .field select, .field textarea { border: 1px solid var(--line); border-radius: var(--r-sm); padding: 8px 10px; background: #fff; width: 100%; }
-  .field input:invalid:not(:placeholder-shown) { border-color: var(--red); }
-  .field input[type="checkbox"] { width: auto; }
-  .pick-stores { gap: 6px; margin: 8px 0; }
-  .pick-stores legend { font-size: 15px; font-weight: 500; }
-  .pick-stores label { font-weight: 400; display: flex; gap: 8px; align-items: center; }
-  #staff-form { padding: 16px 20px 20px; border-top: 1px solid var(--line); max-width: 480px; }
-  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .grow { flex: 1; }
   .err { color: var(--red); font-weight: 500; }
   .ok { color: var(--teal); font-weight: 500; }
 
-  .login { max-width: 420px; margin: 12vh auto; padding: 28px; }
-  .login h1 { font-size: 24px; margin: 0 0 6px; }
-  .login form { display: grid; gap: 12px; margin-top: 18px; }
-  .login input { border: 1px solid var(--line); border-radius: var(--r-sm); padding: 10px 12px; }
-  .empty { padding: 28px; color: var(--muted); }
+  /* menu */
+  .side { background: var(--navy); color: #fff; padding: 22px 14px; display: flex; flex-direction: column; gap: 26px; position: sticky; top: 0; height: 100vh; }
+  .brand { font-weight: 700; font-size: 17px; display: flex; align-items: center; gap: 10px; padding: 0 10px; }
+  .brand svg { width: 24px; height: 24px; flex: none; }
+  nav { display: grid; gap: 4px; }
+  nav button { display: flex; align-items: center; gap: 12px; background: none; border: 0; color: #B9C5D6; padding: 10px; border-radius: var(--r-sm); cursor: pointer; font-weight: 500; text-align: left; }
+  nav button svg { width: 19px; height: 19px; flex: none; }
+  nav button:hover { color: #fff; background: rgba(255,255,255,.06); }
+  nav button[aria-current="page"] { color: #fff; background: rgba(255,255,255,.12); }
+  nav .count { margin-left: auto; background: #5BC0B0; color: var(--navy); border-radius: 999px; font-size: 12px; font-weight: 700; padding: 1px 8px; }
+  .who { margin-top: auto; padding: 14px 10px 0; border-top: 1px solid rgba(255,255,255,.12); display: grid; gap: 8px; font-size: 13px; color: #B9C5D6; }
+  .who span { overflow: hidden; text-overflow: ellipsis; }
+  .who button { justify-self: start; background: none; border: 0; padding: 0; color: #fff; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 
-  @media (max-width: 720px) {
-    .store { grid-template-columns: 1fr; }
-    .store .controls { justify-content: flex-start; }
-    .two, .case-cols { grid-template-columns: 1fr; }
-    .hide-sm { display: none; }
+  /* página */
+  main { padding: 30px 36px 64px; min-width: 0; }
+  main > section, main > .page { max-width: 1240px; }
+  .page { display: flex; align-items: center; gap: 8px 20px; flex-wrap: wrap; margin-bottom: 24px; }
+  h1 { font-size: 27px; line-height: 1.2; font-weight: 700; letter-spacing: -.015em; }
+  .state { margin-left: auto; font-size: 13.5px; color: var(--muted); display: flex; align-items: center; gap: 8px; }
+  .state::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: #2AA594; flex: none; }
+  .state.bad { color: var(--red); font-weight: 600; } .state.bad::before { background: var(--red); }
+  .state.off { color: var(--amber); font-weight: 600; } .state.off::before { background: #D9942B; }
+  h2 { font-size: 18px; font-weight: 600; }
+  .bar { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; flex-wrap: wrap; }
+  .panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); }
+  .empty { padding: 44px 28px; color: var(--muted); text-align: center; }
+  .note { margin-top: 14px; max-width: 75ch; }
+
+  .btn { border: 1px solid var(--line); background: var(--surface); border-radius: var(--r-sm); padding: 8px 14px; cursor: pointer; font-weight: 500; white-space: nowrap; min-height: 38px; }
+  .btn:hover { border-color: #B7C2C9; background: var(--sunk); }
+  .btn.primary { background: var(--teal); border-color: var(--teal); color: #fff; }
+  .btn.primary:hover { background: var(--teal-dark); }
+  .btn.danger { color: var(--red); border-color: transparent; background: none; }
+  .btn.danger:hover { background: var(--red-tint); }
+  .btn:disabled { opacity: .45; cursor: default; }
+  .chip { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 600; white-space: nowrap; background: #EDF1F3; color: var(--muted); }
+  .chip.teal { background: var(--teal-tint); color: var(--teal-dark); }
+  .chip.amber { background: var(--amber-tint); color: var(--amber); }
+  .chip.red { background: var(--red-tint); color: var(--red); }
+  .seg { display: inline-flex; background: #E9EEF0; border-radius: var(--r-sm); padding: 3px; }
+  .seg button { border: 0; background: none; padding: 6px 13px; border-radius: 7px; cursor: pointer; color: var(--muted); font-weight: 500; }
+  .seg button[aria-pressed="true"], .seg button[aria-selected="true"] { background: #fff; color: var(--ink); box-shadow: 0 1px 2px rgba(19,35,63,.16); }
+  pre.out { background: var(--sunk); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 10px 12px; margin: 8px 0 0; white-space: pre-wrap; word-break: break-word; font: 13px/1.45 ui-monospace, Menlo, Consolas, monospace; max-height: 260px; overflow: auto; }
+  .todo { background: var(--amber-tint); border-radius: var(--r-sm); padding: 11px 14px; }
+
+  /* casos: lista e detalhe */
+  .inbox { display: grid; grid-template-columns: 340px minmax(0, 1fr); overflow: hidden; min-height: 520px; }
+  .list { border-right: 1px solid var(--line); background: var(--sunk); max-height: calc(100vh - 190px); min-height: 520px; overflow: auto; }
+  .list h2 { font-size: 13px; color: var(--muted); padding: 16px 18px 8px; }
+  .item { display: flex; align-items: flex-start; border-bottom: 1px solid var(--line); }
+  .item .pick { margin: 19px 0 0 16px; width: 16px; height: 16px; flex: none; accent-color: var(--teal); }
+  .item .open { flex: 1; min-width: 0; border: 0; background: none; text-align: left; cursor: pointer; padding: 14px 16px; display: grid; gap: 3px; }
+  .item:hover { background: #EFF3F4; }
+  .item.on { background: #fff; box-shadow: inset 3px 0 var(--teal); }
+  .item .l1 { display: flex; gap: 8px; align-items: center; }
+  .item .l1 b { flex: 1; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .item .l2 { font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .item.done { opacity: .6; }
+  .detail { max-height: calc(100vh - 190px); min-height: 520px; overflow: auto; }
+  .bulk { position: sticky; bottom: 0; background: #fff; border-top: 1px solid var(--line); padding: 10px 14px; }
+  .bulk .btn { width: 100%; }
+  .back { display: none; }
+  .case { padding: 24px 28px 28px; display: grid; gap: 20px; }
+  .case-head { display: flex; gap: 6px 14px; align-items: flex-start; }
+  .case-head h2 { font-size: 21px; font-weight: 700; letter-spacing: -.01em; overflow-wrap: anywhere; }
+  .case-head .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  .facts { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px 24px; padding: 14px 0; border: solid var(--line); border-width: 1px 0; }
+  .facts dt { font-size: 12.5px; color: var(--muted); }
+  .facts dd { margin: 1px 0 0; font-weight: 500; overflow-wrap: anywhere; white-space: pre-line; }
+  .case h3 { font-size: 14px; font-weight: 600; margin-bottom: 7px; }
+  .quote { background: var(--sunk); border: 1px solid var(--line); border-radius: 4px var(--r) var(--r) var(--r); padding: 14px 16px; white-space: pre-wrap; overflow-wrap: anywhere; max-width: 72ch; max-height: 300px; overflow: auto; }
+  .quote.mine { background: var(--teal-tint); border-color: transparent; border-radius: var(--r) 4px var(--r) var(--r); }
+  .reply { display: grid; gap: 12px; }
+  .reply textarea { border: 1px solid #C9D3D8; border-radius: var(--r-sm); padding: 14px 16px; width: 100%; resize: vertical; line-height: 1.6; field-sizing: content; min-height: 150px; max-height: 420px; background: #fff; }
+  .reply textarea:focus { outline: 2px solid var(--teal); outline-offset: -1px; }
+  .reply textarea:read-only { background: var(--sunk); color: var(--muted); }
+  .refund { border: 0; margin: 0; background: var(--amber-tint); border-radius: var(--r-sm); padding: 12px 14px; display: flex; flex-wrap: wrap; gap: 6px 22px; align-items: center; }
+  .refund legend { float: left; font-weight: 600; padding: 0; }
+  .refund label { cursor: pointer; }
+  .reply .bar { position: sticky; bottom: 0; margin: 0 -28px -28px; padding: 14px 28px; background: #fff; border-top: 1px solid var(--line); }
+  .sent { padding: 60px 28px; text-align: center; display: grid; gap: 10px; justify-items: center; }
+
+  /* lojas */
+  .stores { display: grid; gap: 14px; }
+  .store { padding: 20px 22px; display: grid; gap: 16px; }
+  .store-head { display: flex; align-items: center; gap: 10px 12px; flex-wrap: wrap; }
+  .store h2 { font-size: 19px; }
+  .store .facts { border-width: 1px 0 0; padding: 14px 0 0; }
+  .store .job:empty { display: none; }
+  .menu { position: relative; }
+  .menu summary { list-style: none; }
+  .menu summary::-webkit-details-marker { display: none; }
+  .menu > div { position: absolute; right: 0; top: calc(100% + 6px); z-index: 5; background: #fff; border: 1px solid var(--line); border-radius: var(--r-sm); box-shadow: 0 12px 30px -12px rgba(19,35,63,.35); padding: 5px; display: grid; min-width: 190px; }
+  .menu > div button { border: 0; background: none; text-align: left; padding: 9px 12px; border-radius: 6px; cursor: pointer; }
+  .menu > div button:hover { background: var(--sunk); }
+
+  /* tabelas */
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 13px 18px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  tbody tr:last-child td { border-bottom: 0; }
+  th { font-weight: 500; font-size: 13px; color: var(--muted); }
+  tbody tr.click { cursor: pointer; }
+  tbody tr.click:hover { background: var(--sunk); }
+  tr.detail td { background: var(--sunk); padding: 20px; }
+  .scroll { overflow-x: auto; }
+  .num { text-align: right; }
+  td .sub-line { display: block; font-size: 13px; color: var(--muted); max-width: 46ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  table.bill tr.sub td:first-child { padding-left: 42px; }
+  table.bill tr.sub td { color: var(--muted); background: var(--sunk); }
+  table.bill .caret { display: inline-block; width: 1em; color: var(--teal); }
+  .thread { display: grid; gap: 12px; }
+  .msg { max-width: 72ch; border-radius: 4px var(--r) var(--r) var(--r); padding: 12px 16px; background: #fff; border: 1px solid var(--line); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .msg.sent, .msg.draft { justify-self: end; border-radius: var(--r) 4px var(--r) var(--r); border-color: transparent; padding: 12px 16px; text-align: left; display: block; }
+  .msg.sent { background: var(--teal-tint); } .msg.draft { background: var(--amber-tint); }
+  .msg b { display: block; font-size: 12.5px; color: var(--muted); font-weight: 600; margin-bottom: 4px; }
+  .sums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-bottom: 16px; }
+  .sums div { padding: 16px 20px; color: var(--muted); font-size: 13.5px; }
+  .sums b { display: block; color: var(--ink); font-size: 26px; font-weight: 700; letter-spacing: -.02em; line-height: 1.3; }
+
+  /* formulários */
+  .input, .field input, .field select, .field textarea { border: 1px solid #C9D3D8; border-radius: var(--r-sm); padding: 9px 12px; background: #fff; min-height: 40px; }
+  .field { display: grid; gap: 5px; align-content: start; }
+  .field label { font-weight: 500; }
+  .field .help { color: var(--muted); font-size: 13px; line-height: 1.45; }
+  .field input, .field select, .field textarea { width: 100%; }
+  .field input:invalid:not(:placeholder-shown) { border-color: var(--red); }
+  form.store-form { display: block; }
+  .store-form fieldset { border: 0; border-bottom: 1px solid var(--line); margin: 0; padding: 26px 28px; display: grid; grid-template-columns: 1fr 1fr; gap: 20px 28px; }
+  .store-form legend { float: left; grid-column: 1 / -1; font-weight: 700; font-size: 17px; padding: 0; }
+  .store-form .wide { grid-column: 1 / -1; }
+  .store-form .save { position: sticky; bottom: 0; background: #fff; border-top: 1px solid var(--line); margin: 0; padding: 14px 28px; border-radius: 0 0 var(--r) var(--r); }
+  .store-form .privacy { padding: 18px 28px; }
+  .team { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 18px; align-items: start; }
+  .team form { padding: 22px; display: grid; gap: 16px; }
+  .pick-stores { border: 0; margin: 0; padding: 0; display: grid; gap: 4px; }
+  .pick-stores legend { font-weight: 500; padding: 0; margin-bottom: 4px; }
+  .pick-stores label { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border-radius: var(--r-sm); cursor: pointer; background: var(--sunk); }
+  input[type="checkbox"], input[type="radio"] { width: 16px; height: 16px; min-height: 0; accent-color: var(--teal); flex: none; vertical-align: -2px; }
+  .person { display: flex; gap: 10px 14px; align-items: center; padding: 16px 20px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  .person:last-child { border-bottom: 0; }
+  .person b { overflow-wrap: anywhere; }
+
+  .login { max-width: 420px; margin: 12vh auto; padding: 32px; }
+  .login h1 { margin: 0 0 8px; }
+  .login form { display: grid; gap: 12px; margin-top: 18px; }
+  .login input { border: 1px solid #C9D3D8; border-radius: var(--r-sm); padding: 10px 12px; }
+
+  @media (max-width: 1100px) { .inbox { grid-template-columns: 290px minmax(0, 1fr); } .team { grid-template-columns: 1fr; } }
+  @media (max-width: 860px) {
+    body:has(#top:not([hidden])) { display: block; }
+    .side { position: static; height: auto; padding: 12px 16px 0; gap: 10px; display: grid; grid-template-columns: 1fr auto; align-items: center; }
+    .brand { padding: 0; }
+    .who { margin: 0; padding: 0; border: 0; } .who span { display: none; }
+    nav { grid-column: 1 / -1; order: 3; display: flex; overflow-x: auto; margin: 0 -16px; padding: 0 10px 8px; scrollbar-width: none; }
+    nav button { padding: 9px 11px; gap: 7px; white-space: nowrap; } nav button svg { display: none; }
+    main { padding: 20px 16px 48px; }
+    .page { margin-bottom: 16px; } .state { margin-left: 0; width: 100%; }
+    .inbox { grid-template-columns: 1fr; min-height: 0; }
+    .list, .detail { max-height: none; min-height: 0; border: 0; }
+    .detail { display: none; } .inbox.reading .list { display: none; } .inbox.reading .detail { display: block; }
+    .back { display: block; margin: 14px 16px 0; }
+    .case { padding: 18px 16px 22px; } .reply .bar { margin: 0 -16px -22px; padding: 12px 16px; } .case-head { flex-wrap: wrap; }
+    .store { padding: 18px 16px; } .store-head h2 { width: 100%; } .store-head .grow { display: none; }
+    .facts { grid-template-columns: 1fr 1fr; gap: 12px 16px; }
+    .person .grow { flex: 1 0 100%; } .person .btn.danger { margin-left: auto; }
+    .store-form fieldset { grid-template-columns: minmax(0, 1fr); padding: 22px 16px; } .store-form .save { padding: 12px 16px; } .store-form .privacy { padding: 16px; }
+    .sums div { padding: 12px 14px; } .sums b { font-size: 20px; }
+    th, td { padding: 11px 13px; } .hide-sm { display: none; } td .sub-line { max-width: 40vw; }
   }
-  @media (prefers-reduced-motion: no-preference) { .btn, nav button { transition: background .15s, border-color .15s, color .15s; } }
+  @media (prefers-reduced-motion: no-preference) { .btn, nav button, .item, .seg button { transition: background-color .15s ease, border-color .15s ease, color .15s ease; } .btn:active { transform: scale(.98); } }
 </style>
 </head>
 <body>
-<header class="top" id="top" hidden>
-  <div class="top-in">
-    <div class="brand"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="6.4"/><path d="M12 1.1v4.5M12 18.4v4.5M1.1 12h4.5M18.4 12h4.5M4.3 4.3l3.2 3.2M16.5 16.5l3.2 3.2M19.7 4.3l-3.2 3.2M7.5 16.5l-3.2 3.2"/><ellipse cx="12" cy="12" rx="2.4" ry="6.4" stroke="#5BC0B0"/></svg>Meridian Helm</div>
-    <nav aria-label="Secções">
-      <button data-view="lojas" aria-current="page">Lojas</button>
-      <button data-view="atividade">Atividade</button>
-      <button data-view="casos">Casos</button>
-      <button data-view="faturacao">Faturação</button>
-    </nav>
-    <div class="who"><span id="who-email"></span><button id="logout">Sair</button></div>
-  </div>
+<header class="side" id="top" hidden>
+  <div class="brand"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="6.4"/><path d="M12 1.1v4.5M12 18.4v4.5M1.1 12h4.5M18.4 12h4.5M4.3 4.3l3.2 3.2M16.5 16.5l3.2 3.2M19.7 4.3l-3.2 3.2M7.5 16.5l-3.2 3.2"/><ellipse cx="12" cy="12" rx="2.4" ry="6.4" stroke="#5BC0B0"/></svg>Meridian Helm</div>
+  <nav aria-label="Secções">
+    <button data-view="casos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 13h4l2 3h4l2-3h4"/><path d="M5.5 5h13L21 13v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-5z"/></svg>Casos<span class="count" id="n-casos" hidden></span></button>
+    <button data-view="atividade"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Atividade</button>
+    <button data-view="lojas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9l1.5-5h13L20 9M4 9v11h16V9M4 9h16M10 20v-6h4v6"/></svg>Lojas</button>
+    <button data-view="equipa"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M3 20c.8-3.6 3-5.5 6-5.5s5.200 1.900 6 5.500M16 5a3.500 3.500 0 0 1 0 6.500M18 15c1.600.8 2.600 2.500 3 5"/></svg>Funcionários</button>
+    <button data-view="faturacao"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/></svg>Faturação</button>
+  </nav>
+  <div class="who"><span id="who-email"></span><button id="logout">Sair</button></div>
 </header>
 
 <main id="app"><p class="muted">A carregar…</p></main>
@@ -166,7 +227,7 @@ const app = document.getElementById("app");
 const sb = CFG.supabaseUrl ? createClient(CFG.supabaseUrl, CFG.supabaseAnonKey) : null;
 const TZ = "Europe/Lisbon";
 let me = null;        // email com login
-let view = "lojas";
+let view = "casos";
 let role = null; // "admin" ou "staff"
 
 // ------------------------------------------------------------------ utilitários
@@ -223,9 +284,7 @@ async function start() {
   document.getElementById("who-email").textContent = me;
   if (role === "staff") {
     // Funcionário: só Casos e Atividade das lojas dele (a base de dados já filtra o resto).
-    document.querySelectorAll('nav button[data-view="lojas"], nav button[data-view="faturacao"]').forEach((b) => b.remove());
-    view = "casos";
-    document.querySelectorAll("nav button").forEach((x) => x.toggleAttribute("aria-current", x.dataset.view === view));
+    document.querySelectorAll('nav [data-view="lojas"], nav [data-view="faturacao"], nav [data-view="equipa"]').forEach((b) => b.remove());
   }
   render();
 }
@@ -254,23 +313,24 @@ async function logout() { await sb.auth.signOut(); showLogin(); }
 document.getElementById("logout").onclick = logout;
 document.querySelectorAll("nav button").forEach((b) => b.onclick = () => {
   view = b.dataset.view;
-  document.querySelectorAll("nav button").forEach((x) => x.removeAttribute("aria-current"));
-  b.setAttribute("aria-current", "page");
   render();
 });
 sb?.auth.onAuthStateChange((event) => { if (event === "SIGNED_IN" && !me) start(); });
 
 async function render() {
+  document.querySelectorAll("nav button").forEach((x) => x.dataset.view === view ? x.setAttribute("aria-current", "page") : x.removeAttribute("aria-current"));
   app.innerHTML = `<p class="muted">A carregar…</p>`;
   try {
     const head = await statusLine();
-    const body = await ({ lojas: viewStores, atividade: viewActivity, casos: viewCases, faturacao: viewBilling })[view]();
+    const body = await ({ lojas: viewStores, atividade: viewActivity, casos: viewCases, equipa: viewTeam, faturacao: viewBilling })[view]();
     app.innerHTML = head;
     app.append(body);
   } catch (e) { app.innerHTML = ""; fail(e); }
 }
 
-// ------------------------------------------------------------------ frase do topo
+// ------------------------------------------------------------------ topo da página
+const TITLES = { casos: "Casos", atividade: "Atividade", lojas: "Lojas", equipa: "Funcionários", faturacao: "Faturação" };
+const PLAN = { fundador: "Founding", normal: "Standard", pro: "Pro", interno: "Interno" };
 async function statusLine() {
   const [waiting, control, problems, last] = await Promise.all([
     q(sb.from("threads").select("*", { count: "exact", head: true }).eq("status", "waiting_goncalo")),
@@ -278,15 +338,16 @@ async function statusLine() {
     q(sb.from("store_problems").select("store")),
     q(sb.from("messages").select("claimed_at").order("claimed_at", { ascending: false }).limit(1)),
   ]);
-  let line;
-  if (control.some((c) => c.scope === "*")) line = "Está tudo em pausa. Nenhum email está a ser respondido.";
-  else if (problems.length) line = `${problems.length === 1 ? "Uma loja não consegue" : problems.length + " lojas não conseguem"} ligar. Vê em Lojas.`;
-  else line = "Tudo a correr.";
-  line += waiting ? ` ${waiting === 1 ? "Um caso à espera" : waiting + " casos à espera"} de ti.` : " Nenhum caso à espera de ti.";
+  const badge = document.getElementById("n-casos");
+  badge.hidden = !waiting; badge.textContent = waiting; badge.setAttribute("aria-label", `${waiting} à espera`);
+  let line, tone = "";
+  if (control.some((c) => c.scope === "*")) [line, tone] = ["Tudo em pausa: nenhum email está a ser respondido", "off"];
+  else if (problems.length) [line, tone] = [`${problems.length === 1 ? "Uma loja não consegue" : problems.length + " lojas não conseguem"} ligar à Shopify`, "bad"];
+  else line = "Tudo a correr";
   const paused = control.filter((c) => c.scope !== "*").length;
-  const sub = [`Último email tratado ${ago(last[0]?.claimed_at)}`];
+  const sub = [`último email tratado ${ago(last[0]?.claimed_at)}`];
   if (paused) sub.push(`${paused} ${paused === 1 ? "loja pausada" : "lojas pausadas"}`);
-  return `<p class="status">${esc(line)}</p><p class="status-sub">${esc(sub.join(". "))}.</p>`;
+  return `<div class="page"><h1>${TITLES[view]}</h1><p class="state ${tone}">${esc([line, ...sub].join(" · "))}</p></div>`;
 }
 
 // ------------------------------------------------------------------ Lojas
@@ -300,7 +361,7 @@ async function viewStores() {
   ]);
   const paused = new Set(control.filter((c) => c.paused).map((c) => c.scope));
   const wrap = document.createElement("section");
-  wrap.innerHTML = `<div class="bar"><h2 class="grow">Lojas</h2>
+  wrap.innerHTML = `<div class="bar"><span class="grow muted">${stores.length} ${stores.length === 1 ? "loja ligada" : "lojas ligadas"}</span>
     <button class="btn" id="pause-all">${paused.has("*") ? "Retomar tudo" : "Pausar tudo"}</button>
     <button class="btn primary" id="new-store">Nova loja</button></div>
     <div class="stores" id="store-list"></div>`;
@@ -315,26 +376,28 @@ async function viewStores() {
     const isPaused = paused.has(s.slug);
     const el = document.createElement("article");
     el.className = "panel store";
-    el.innerHTML = `<div>
-        <h3>${esc(c.name)}</h3>
-        <div class="meta">${c.client_name ? `Cliente ${esc(c.client_name)}. ` : ""}${esc(c.email)}. ${esc(c.shopify_domain)}. Plano ${esc(c.billing_plan)}.</div>
-        <div class="chips">
-          ${isPaused ? `<span class="chip amber">Pausada</span>` : ""}
-          ${problem ? `<span class="chip red" title="${esc(problem.error)}">Não liga à Shopify desde ${esc(fmtDate(problem.since))}</span>` : ""}
-          ${missing.length ? `<span class="chip red">Faltam passwords</span>` : ""}
-        </div>
-      </div>
-      <div class="controls">
+    el.innerHTML = `<div class="store-head">
+        <h2>${esc(c.name)}</h2>
+        ${isPaused || paused.has("*") ? `<span class="chip amber">Em pausa</span>` : ""}
+        ${problem ? `<span class="chip red" title="${esc(problem.error)}">Não liga à Shopify desde ${esc(fmtDate(problem.since))}</span>` : ""}
+        ${missing.length ? `<span class="chip red">Faltam passwords</span>` : ""}
+        <span class="grow"></span>
         <div class="seg" role="group" aria-label="Modo de ${esc(c.name)}">
-          <button data-mode="rascunho" aria-pressed="${c.mode !== "automatico"}">Rascunho</button>
-          <button data-mode="automatico" aria-pressed="${c.mode === "automatico"}">Automático</button>
+          <button data-mode="rascunho" aria-pressed="${c.mode !== "automatico"}" title="Nada é enviado sem alguém aprovar">Rascunho</button>
+          <button data-mode="automatico" aria-pressed="${c.mode === "automatico"}" title="As perguntas simples são respondidas sozinhas">Automático</button>
         </div>
-        <button class="btn" data-act="pause">${isPaused ? "Retomar" : "Pausar"}</button>
-        <button class="btn" data-act="test">Testar ligação</button>
-        <button class="btn" data-act="run">Correr agora</button>
         <button class="btn" data-act="edit">Editar</button>
+        <details class="menu"><summary class="btn" aria-label="Mais ações para ${esc(c.name)}">Mais</summary><div>
+          <button data-act="pause">${isPaused ? "Retomar esta loja" : "Pausar esta loja"}</button>
+          <button data-act="test">Testar ligação</button>
+          <button data-act="run">Correr agora</button></div></details>
       </div>
+      <dl class="facts"><div><dt>Cliente</dt><dd>${esc(c.client_name || c.name)}</dd></div><div><dt>Email de suporte</dt><dd>${esc(c.email)}</dd></div>
+        <div><dt>Shopify</dt><dd>${esc(c.shopify_domain)}</dd></div><div><dt>Plano</dt><dd>${esc(PLAN[c.billing_plan] || c.billing_plan)}</dd></div></dl>
       <div class="job">${jobHtml(job)}</div>`;
+    const menu = el.querySelector(".menu");
+    menu.onclick = (e) => { if (e.target.closest("div")) menu.open = false; };
+    menu.addEventListener("focusout", (e) => { if (!menu.contains(e.relatedTarget)) menu.open = false; });
     el.querySelectorAll("[data-mode]").forEach((b) => b.onclick = () => setMode(s, b.dataset.mode));
     el.querySelector('[data-act="pause"]').onclick = () => setPaused(s.slug, !isPaused);
     el.querySelector('[data-act="test"]').onclick = () => requestJob(s.slug, "check_store", el);
@@ -348,32 +411,29 @@ async function viewStores() {
   }
   wrap.querySelector("#new-store").onclick = () => showForm(null, [], secrets);
   wrap.querySelector("#pause-all").onclick = () => setPaused("*", !paused.has("*"));
-  wrap.append(await staffSection(stores));
   return wrap;
 }
 
 // ------------------------------------------------------------------ Funcionários
-async function staffSection(stores) {
-  const staff = await q(sb.from("staff").select("email, stores").order("email"));
+async function viewTeam() {
+  const [stores, staff] = await Promise.all([q(sb.from("stores").select("slug, config").order("slug")), q(sb.from("staff").select("email, stores").order("email"))]);
   const names = Object.fromEntries(stores.map((s) => [s.slug, s.config.name]));
   const sec = document.createElement("section");
-  sec.innerHTML = `<div class="bar"><h2 class="grow">Funcionários</h2></div>
-    <p class="muted small">Um funcionário entra com o email dele e só vê os Casos e a Atividade das lojas que escolheres. Pode mudar, enviar e rejeitar respostas e marcar casos como resolvidos. Reembolsos, devoluções, trocas e cancelamentos vê, mas só tu respondes. Não vê lojas, passwords nem faturação, e os avisos continuam a ir só para ti.</p>
-    <div class="panel">
-      ${staff.length ? `<table><tbody>${staff.map((f) => `<tr><td><b>${esc(f.email)}</b></td>
-        <td class="muted">${f.stores.length ? f.stores.map((s) => esc(names[s] || s)).join(", ") : `<span class="chip red">Sem loja: não vê nada</span>`}</td>
-        <td class="num"><button class="btn" data-edit="${esc(f.email)}">Mudar lojas</button> <button class="btn" data-del="${esc(f.email)}">Remover</button></td></tr>`).join("")}</tbody></table>`
-        : `<p class="muted">Ainda não há funcionários.</p>`}
-      <form id="staff-form" class="field">
-        <label for="staff-email">Email do funcionário</label>
-        <input id="staff-email" type="email" required placeholder="nome@exemplo.com">
+  sec.innerHTML = `<div class="team"><div>
+      <div class="panel">${staff.length ? staff.map((f) => `<div class="person"><div class="grow"><b>${esc(f.email)}</b><br>
+          ${f.stores.length ? `<span class="muted">${f.stores.map((s) => esc(names[s] || s)).join(", ")}</span>` : `<span class="chip red">Sem loja: não vê nada</span>`}</div>
+          <button class="btn" data-edit="${esc(f.email)}">Mudar lojas</button><button class="btn danger" data-del="${esc(f.email)}">Remover</button></div>`).join("")
+        : `<p class="empty">Ainda não há funcionários.</p>`}</div>
+      <p class="muted small note">Entram com o email deles e só veem os Casos e a Atividade das lojas escolhidas. Podem mudar, enviar e rejeitar respostas. Reembolsos, devoluções, reclamações, trocas, danificados, chargebacks e cancelamentos veem, mas só tu respondes.</p></div>
+      <form id="staff-form" class="panel"><h2>Adicionar ou mudar</h2>
+        <div class="field"><label for="staff-email">Email do funcionário</label>
+        <input id="staff-email" type="email" required placeholder="nome@exemplo.com"></div>
         <fieldset class="pick-stores"><legend>Lojas que pode ver</legend>
           ${stores.map((s) => `<label><input type="checkbox" name="st" value="${esc(s.slug)}"> ${esc(s.config.name)}</label>`).join("")}
         </fieldset>
         <p class="err small" id="staff-msg" role="alert" hidden>Escolhe pelo menos uma loja. Sem loja, não vê nada quando entra.</p>
-        <button class="btn primary" type="submit">Guardar funcionário</button>
-      </form>
-    </div>`;
+        <button class="btn primary" type="submit">Guardar</button>
+      </form></div>`;
   const form = sec.querySelector("#staff-form");
   sec.querySelectorAll("[data-edit]").forEach((b) => b.onclick = () => {
     const f = staff.find((x) => x.email === b.dataset.edit);
@@ -476,7 +536,7 @@ async function showForm(store, have, allSecrets) {
   const c = store?.config || { mode: "rascunho", return_days: 30, billing_plan: "fundador", language: "en" };
   const secretDate = (n) => allSecrets.find((x) => x.slug === store?.slug && x.name === n)?.updated_at;
   const wrap = document.createElement("section");
-  wrap.innerHTML = `<div class="bar"><h2 class="grow">${creating ? "Nova loja" : "Editar " + esc(c.name)}</h2>
+  wrap.innerHTML = `<div class="page"><h1 class="grow">${creating ? "Nova loja" : esc(c.name)}</h1>
     <button class="btn" id="back">Voltar</button></div>
     <form class="panel store-form" novalidate>
       ${FIELDS.map(([legend, fields]) => `<fieldset><legend>${legend}</legend>${fields.map(([key, label, help, o]) => {
@@ -489,12 +549,12 @@ async function showForm(store, have, allSecrets) {
           const when = secretDate(key);
           input = `<input id="f-${key}" name="${key}" type="password" autocomplete="off" placeholder="${when ? "Guardada em " + esc(fmtDate(when)) + ". Deixa vazio para manter." : "Ainda não definida"}">`;
         } else input = `<input id="f-${key}" name="${key}" type="${o.type || "text"}" value="${esc(value)}"${o.required ? " required" : ""}${o.pattern ? ` pattern="${o.pattern}"` : ""}${o.min !== undefined ? ` min="${o.min}"` : ""}${o.list ? ` list="${o.list}"` : ""} placeholder="${esc(o.placeholder || " ")}">`;
-        return `<div class="field"><label for="f-${key}">${label}</label>${input}${help ? `<span class="help">${help}</span>` : ""}</div>`;
+        return `<div class="field${o.textarea ? " wide" : ""}"><label for="f-${key}">${label}</label>${input}${help ? `<span class="help">${help}</span>` : ""}</div>`;
       }).join("")}</fieldset>`).join("")}
       <datalist id="clients">${[...new Set((window._clients || []).filter(Boolean))].map((n) => `<option value="${esc(n)}">`).join("")}</datalist>
       <datalist id="langs"><option value="en"><option value="fi"><option value="pt-PT"><option value="de"><option value="cs"><option value="it"><option value="es"><option value="fr"><option value="nl"><option value="sv"></datalist>
-      <p class="muted small">As passwords são encriptadas neste browser antes de sair. Depois de guardadas, só o servidor as consegue ler.</p>
-      <div class="bar"><button class="btn primary" type="submit">${creating ? "Guardar e testar ligação" : "Guardar alterações"}</button>
+      <p class="muted small privacy">As passwords são encriptadas neste browser antes de sair. Depois de guardadas, só o servidor as consegue ler.</p>
+      <div class="bar save"><button class="btn primary" type="submit">${creating ? "Guardar e testar ligação" : "Guardar alterações"}</button>
         ${creating ? "" : `<button class="btn danger" type="button" id="delete">Apagar loja</button>`}
         <span id="form-msg" role="status"></span></div>
     </form>`;
@@ -580,31 +640,31 @@ async function viewActivity() {
   const stores = await q(sb.from("stores").select("slug, config").order("slug"));
   const names = Object.fromEntries(stores.map((s) => [s.slug, s.config.name]));
   const wrap = document.createElement("section");
-  wrap.innerHTML = `<div class="bar"><h2 class="grow">Atividade</h2>
-    <label class="small muted" for="filter">Loja</label>
-    <select id="filter" class="btn"><option value="">Todas</option>${stores.map((s) => `<option value="${esc(s.slug)}">${esc(s.config.name)}</option>`).join("")}</select></div>
-    <div class="panel scroll"><table><thead><tr><th>Quando</th><th>Loja</th><th>Cliente</th><th class="hide-sm">Assunto</th><th>Tipo</th><th>O que aconteceu</th></tr></thead><tbody></tbody></table></div>
-    <p class="muted small">Os últimos 100 emails tratados. Carrega num para ver a conversa e a resposta.</p>`;
+  wrap.innerHTML = `<div class="bar"><input id="find" class="input grow" type="search" placeholder="Procurar por email, assunto ou encomenda" aria-label="Procurar">
+    <select id="filter" class="btn" aria-label="Loja"><option value="">Todas as lojas</option>${stores.map((s) => `<option value="${esc(s.slug)}">${esc(s.config.name)}</option>`).join("")}</select></div>
+    <div class="panel scroll"><table><thead><tr><th>Cliente</th><th class="hide-sm">Tipo</th><th class="hide-sm">Loja</th><th>O que aconteceu</th><th class="num hide-sm">Quando</th></tr></thead><tbody></tbody></table></div>
+    <p class="muted small note">Os últimos 100 emails tratados. Carrega num para ver a conversa.</p>`;
   const tbody = wrap.querySelector("tbody");
   const load = async () => {
-    let req = sb.from("messages").select("store, message_id, thread_id, state, action, category, sender, subject, summary, customer_text, claimed_at").order("claimed_at", { ascending: false }).limit(100);
+    let req = sb.from("messages").select("store, message_id, thread_id, state, action, category, sender, subject, summary, customer_text, order_name, claimed_at").order("claimed_at", { ascending: false }).limit(100);
     const f = wrap.querySelector("#filter").value;
     if (f) req = req.eq("store", f);
-    const rows = await q(req);
-    tbody.innerHTML = rows.length ? "" : `<tr><td colspan="6" class="muted">Ainda não há emails tratados.</td></tr>`;
+    const find = wrap.querySelector("#find").value.trim().toLowerCase().replace(/^#/, "");
+    const rows = (await q(req)).filter((m) => !find || [m.sender, m.subject, m.order_name].some((x) => String(x || "").toLowerCase().includes(find)));
+    tbody.innerHTML = rows.length ? "" : `<tr><td colspan="5" class="empty">${find ? "Nada encontrado nos últimos 100 emails." : "Ainda não há emails tratados."}</td></tr>`;
     for (const m of rows) {
       const [label, tone] = m.state === "processing" ? (Date.now() - new Date(m.claimed_at) < 15 * 60000 ? ["A tratar…", "amber"] : ["A meio (ficou preso)", "red"]) : m.state === "alert_failed" ? ["Alerta por enviar", "red"] : (ACTION[m.action] || [m.action || "", ""]);
       const tr = document.createElement("tr");
       tr.className = "click"; tr.tabIndex = 0;
-      tr.innerHTML = `<td>${esc(fmtDate(m.claimed_at))}</td><td>${esc(names[m.store] || m.store)}</td><td>${esc(m.sender)}</td>
-        <td class="hide-sm">${esc(m.subject)}</td><td>${esc(CATEGORY[m.category] || m.category || "")}</td>
-        <td>${label ? `<span class="chip ${tone}">${esc(label)}</span>` : ""}</td>`;
+      tr.innerHTML = `<td><b>${esc(m.sender)}</b><span class="sub-line">${esc(m.subject || "Sem assunto")}</span></td><td class="hide-sm">${esc(CATEGORY[m.category] || m.category || "")}</td>
+        <td class="hide-sm">${esc(names[m.store] || m.store)}</td><td>${label ? `<span class="chip ${tone}">${esc(label)}</span>` : ""}</td><td class="num muted small hide-sm">${esc(fmtDate(m.claimed_at))}</td>`;
       const open = () => toggleDetail(tr, m);
       tr.onclick = open; tr.onkeydown = (e) => { if (e.key === "Enter") open(); };
       tbody.append(tr);
     }
   };
   wrap.querySelector("#filter").onchange = () => load().catch(fail);
+  let wait; wrap.querySelector("#find").oninput = () => { clearTimeout(wait); wait = setTimeout(() => load().catch(fail), 250); };
   await load();
   return wrap;
 }
@@ -612,7 +672,7 @@ async function viewActivity() {
 async function toggleDetail(tr, m) {
   if (tr.nextElementSibling?.classList.contains("detail")) { tr.nextElementSibling.remove(); return; }
   const td = document.createElement("td");
-  td.colSpan = 6;
+  td.colSpan = 5;
   const row = document.createElement("tr");
   row.className = "detail"; row.append(td);
   tr.after(row);
@@ -634,6 +694,8 @@ const REFUND_QUESTION = "A resposta fala de reembolso: diz primeiro se confirma 
 const REFUND_HINT = /reembols|refund|r[üu]ckerstatt|geld zur[üu]ck|rembours|rimbors|terugbeta|geld terug|money back|vr[aá][tc]\S*\s+(\S+\s+){0,2}(pe[nň]az|peniaze|pen[eě]z|pen[ií]ze|sum|platb|čiastk|částk)|zwrot\S*\s+(pieni|[sś]rodk)|[åa]terbetal|tilbagebetal|hyvit|rahanpalaut|devol\S*\s+(\S+\s+)?(dinheiro|dinero)/i;
 const talksAboutRefund = (t) => { const x = t.replace(/(https?:\/\/|www\.)\S+/gi, " "); return REFUND_HINT.test(x) && !/\b(10|20|30)\s?%/.test(x); };
 const ADMIN_ONLY = ["devolucao", "reclamacao", "troca", "danificado", "chargeback"];
+const ORDER = { PAID: "paga", PENDING: "por pagar", AUTHORIZED: "pagamento autorizado", PARTIALLY_PAID: "paga em parte", REFUNDED: "reembolsada", PARTIALLY_REFUNDED: "reembolsada em parte", VOIDED: "anulada",
+  FULFILLED: "enviada", UNFULFILLED: "por enviar", PARTIALLY_FULFILLED: "enviada em parte", IN_PROGRESS: "em preparação", ON_HOLD: "em espera" };
 const DRAFT_DAYS = 40;
 const OLD_DAYS = 2; // a partir daqui avisa-se que a resposta pode já não estar certa
 const daysSince = (iso) => Math.floor((Date.now() - new Date(iso)) / 86400000);
@@ -687,40 +749,77 @@ async function viewCases() {
     if (ADMIN_ONLY.includes(m.category) || (m.category === "cancelamento" && m.action !== "enviar") || d.full_refund || d.offered_pct != null || d.accepted_pct != null) adminOnly.add(key(m));
   }
   const locked = (x) => role !== "admin" && adminOnly.has(key(x));
-  wrap.innerHTML = `<div class="bar"><h2 class="grow">Casos à espera de ti</h2>${items.length > 1 ? `<button class="btn" id="close-selected" disabled>Marcar selecionados como resolvidos</button>` : ""}</div>
-    <div class="cases" id="waiting">${items.length ? "" : `<div class="panel empty">Nenhum caso à espera. Os casos novos aparecem aqui e no email das 9h.</div>`}</div>
-    ${ready.length ? `<div class="bar" style="margin:28px 0 4px"><h2>Respostas prontas a enviar</h2></div>
-      <p class="muted small" style="margin:0 0 14px">Perguntas simples que o sistema não enviou sozinho. Não contam como caso. Carrega numa para a ler e enviar.</p><div class="cases" id="ready"></div>` : ""}
-    ${decisions?.length ? `<div class="bar" style="margin-top:28px"><h2>Últimas decisões</h2></div>
-      <div class="panel scroll"><table><thead><tr><th>Quando</th><th>Loja</th><th>Quem</th><th>Decisão</th><th>Resultado</th></tr></thead><tbody>
-      ${decisions.map((d) => { const [label, tone] = decisionChip(d); return `<tr><td>${esc(fmtDate(d.requested_at))}</td><td>${esc(names[d.store] || d.store)}</td><td>${esc(d.requested_by)}</td>
-        <td><span class="chip ${tone}">${esc(label)}</span></td><td>${esc(d.result || "O servidor está a tratar disto.")}</td></tr>`; }).join("")}
-      </tbody></table></div>` : ""}
-    ${offers.length ? `<div class="bar" style="margin-top:28px"><h2>Ofertas aceites (fazer o reembolso no Shopify)</h2></div>
-      <div class="panel scroll"><table><thead><tr><th>Quando</th><th>Loja</th><th>Encomenda</th><th>Cliente</th><th class="num">Desconto</th><th class="num">Valor</th></tr></thead><tbody>
-      ${offers.map((o) => `<tr><td>${esc(fmtDate(o.created_at))}</td><td>${esc(names[o.store] || o.store)}</td><td>${esc(o.order_name)}</td><td>${esc(o.customer_email)}</td><td class="num">${o.pct} %</td><td class="num">${esc(o.amount)} ${esc(o.currency)}</td></tr>`).join("")}
-      </tbody></table></div>` : ""}`;
-  for (const x of items) wrap.querySelector("#waiting").append(caseCard(x, names, canSend, busy.get(key(x)), locked(x)));
-  for (const x of ready) wrap.querySelector("#ready").append(caseCard(x, names, canSend, busy.get(key(x)), locked(x)));
-
-  const closeCases = async (arts) => {
-    for (const a of arts) {
-      await q(sb.from("threads").update({ status: "closed" }).eq("store", a.dataset.store).eq("thread_id", a.dataset.thread));
-      a.remove();
-    }
-    if (!wrap.querySelector("article.case")) render();
-  };
-  wrap.querySelectorAll(".close-case").forEach((b) => b.onclick = () => {
-    b.disabled = true; b.textContent = "A fechar…";
-    closeCases([b.closest("article")]).catch((e) => { b.disabled = false; b.textContent = "Marcar como resolvido"; fail(e); });
+  const tabs = [["todo", `Por responder (${items.length + ready.length})`], decisions?.length && ["log", "Últimas decisões"], offers.length && ["offers", "Reembolsos a fazer"]].filter(Boolean);
+  wrap.innerHTML = `${tabs.length > 1 ? `<div class="bar"><div class="seg" role="tablist" aria-label="Casos">${tabs.map(([t, l], n) => `<button role="tab" data-tab="${t}" aria-selected="${!n}">${l}</button>`).join("")}</div></div>` : ""}
+    <div data-pane="todo">${items.length + ready.length ? `<div class="panel inbox"><div class="list">
+        ${items.length ? `<h2>À espera de ti</h2><div id="waiting"></div>` : ""}
+        ${ready.length ? `<h2>Respostas prontas a enviar</h2><div id="ready"></div>` : ""}
+        <div class="bulk" hidden><button class="btn" id="close-selected"></button></div>
+      </div><div class="detail"><button class="btn back">Voltar à lista</button></div></div>
+      ${ready.length ? `<p class="muted small note">As respostas prontas são perguntas simples que o sistema não enviou sozinho. Não contam como caso.</p>` : ""}`
+      : `<div class="panel empty">Nenhum caso à espera. Os casos novos aparecem aqui e no email das 9h.</div>`}</div>
+    <div data-pane="log" class="panel scroll" hidden><table><thead><tr><th>Decisão</th><th>Resultado</th><th>Quem</th><th class="hide-sm">Loja</th><th class="num">Quando</th></tr></thead><tbody>
+      ${(decisions || []).map((d) => { const [label, tone] = decisionChip(d); return `<tr><td><span class="chip ${tone}">${esc(label)}</span></td><td>${esc(d.result || "O servidor está a tratar disto.")}</td><td>${esc(d.requested_by)}</td>
+        <td class="hide-sm">${esc(names[d.store] || d.store)}</td><td class="num muted small">${esc(fmtDate(d.requested_at))}</td></tr>`; }).join("")}
+      </tbody></table></div>
+    <div data-pane="offers" class="panel scroll" hidden><table><thead><tr><th>Encomenda</th><th>Cliente</th><th class="hide-sm">Loja</th><th class="num">Desconto aceite</th><th class="num">A reembolsar</th><th class="num">Quando</th></tr></thead><tbody>
+      ${offers.map((o) => `<tr><td><b>${esc(o.order_name)}</b></td><td>${esc(o.customer_email)}</td><td class="hide-sm">${esc(names[o.store] || o.store)}</td><td class="num">${o.pct} %</td><td class="num"><b>${esc(o.amount)} ${esc(o.currency)}</b></td><td class="num muted small">${esc(fmtDate(o.created_at))}</td></tr>`).join("")}
+      </tbody></table></div>`;
+  wrap.querySelectorAll("[data-tab]").forEach((b) => b.onclick = () => {
+    wrap.querySelectorAll("[data-tab]").forEach((x) => x.setAttribute("aria-selected", x === b));
+    wrap.querySelectorAll("[data-pane]").forEach((p) => p.hidden = p.dataset.pane !== b.dataset.tab);
   });
-  const sel = wrap.querySelector("#close-selected");
-  wrap.querySelectorAll(".pick").forEach((cb) => cb.onchange = () => { if (sel) sel.disabled = !wrap.querySelector(".pick:checked"); });
-  if (sel) sel.onclick = () => {
-    const arts = [...wrap.querySelectorAll(".pick:checked")].map((cb) => cb.closest("article"));
-    if (!confirm(`Marcar ${arts.length} ${arts.length === 1 ? "caso" : "casos"} como resolvido${arts.length === 1 ? "" : "s"}?`)) return;
-    sel.disabled = true;
-    closeCases(arts).catch(fail);
+  const inbox = wrap.querySelector(".inbox");
+  if (!inbox) return wrap;
+
+  const detail = wrap.querySelector(".detail"), entries = [];
+  const show = (entry, reading = true) => {
+    for (const e of entries) { e.art.hidden = e !== entry; e.item.classList.toggle("on", e === entry); }
+    inbox.classList.toggle("reading", reading);
+    detail.scrollTop = 0;
+  };
+  const add = (x, box) => {
+    const { k, msg, draft } = x, who = k?.customer_name || msg?.sender || "Cliente", order = msg?.order_name || k?.order_name;
+    const days = draft ? daysSince(draft.created_at) : 0;
+    const item = document.createElement("div");
+    item.className = "item";
+    item.innerHTML = `${k && !locked(x) ? `<input type="checkbox" class="pick" aria-label="Selecionar ${esc(who)}">` : ""}<button class="open">
+      <span class="l1"><b>${esc(who)}</b>${k?.urgent ? `<span class="chip red">Urgente</span>` : days >= OLD_DAYS ? `<span class="chip amber">há ${days} dias</span>` : `<span class="muted small">${esc(ago(x.row?.created_at || draft?.created_at))}</span>`}</span>
+      <span class="l2">${esc([CATEGORY[k?.category || msg?.category], order].filter(Boolean).join(" · "))}</span>
+      <span class="l2">${esc(k?.summary || msg?.customer_text || "")}</span></button>`;
+    const entry = { item, art: caseCard(x, names, canSend, busy.get(key(x)), locked(x)) };
+    entry.art.hidden = true;
+    entry.art.addEventListener("sent", () => { item.classList.add("done"); item.querySelector(".pick")?.remove(); const c = item.querySelector(".l1 > span"); c.className = "chip teal"; c.textContent = "Enviado"; });
+    item.querySelector(".open").onclick = () => show(entry);
+    item.querySelector(".pick")?.addEventListener("change", refreshBulk);
+    entries.push(entry); box.append(item); detail.append(entry.art);
+  };
+  const bulk = wrap.querySelector(".bulk"), bulkBtn = wrap.querySelector("#close-selected");
+  const picked = () => entries.filter((e) => e.item.querySelector(".pick:checked"));
+  function refreshBulk() { const n = picked().length; bulk.hidden = !n; bulkBtn.textContent = `Marcar ${n} como ${n === 1 ? "resolvido" : "resolvidos"}`; }
+  const closeCases = async (list) => {
+    for (const e of list) {
+      await q(sb.from("threads").update({ status: "closed" }).eq("store", e.art.dataset.store).eq("thread_id", e.art.dataset.thread));
+      const at = entries.indexOf(e), wasOpen = !e.art.hidden;
+      entries.splice(at, 1); e.item.remove(); e.art.remove();
+      if (wasOpen && entries.length) show(entries[Math.min(at, entries.length - 1)], false);
+    }
+    refreshBulk();
+    if (!entries.length) render();
+  };
+  for (const x of items) add(x, wrap.querySelector("#waiting"));
+  for (const x of ready) add(x, wrap.querySelector("#ready"));
+  show(entries[0], false);
+  wrap.querySelector(".back").onclick = () => inbox.classList.remove("reading");
+  for (const e of entries) e.art.querySelector(".close-case")?.addEventListener("click", (ev) => {
+    const b = ev.currentTarget; b.disabled = true; b.textContent = "A fechar…";
+    closeCases([e]).catch((err) => { b.disabled = false; b.textContent = "Marcar como resolvido"; fail(err); });
+  });
+  bulkBtn.onclick = () => {
+    const list = picked();
+    if (!confirm(`Marcar ${list.length} ${list.length === 1 ? "caso" : "casos"} como resolvido${list.length === 1 ? "" : "s"}?`)) return;
+    bulkBtn.disabled = true;
+    closeCases(list).catch(fail).finally(() => { bulkBtn.disabled = false; });
   };
   return wrap;
 }
@@ -735,7 +834,7 @@ function decisionChip(d) {
 function caseCard({ store, thread_id, row, k, msg, draft }, names, canSend, pending, locked) {
   const can = canSend && !locked;
   const art = document.createElement("article");
-  art.className = "panel case";
+  art.className = "case";
   art.dataset.store = store; art.dataset.thread = thread_id;
   let decision = {};
   try { decision = JSON.parse(msg?.decision_json || "{}"); } catch { /* decisão antiga */ }
@@ -744,31 +843,32 @@ function caseCard({ store, thread_id, row, k, msg, draft }, names, canSend, pend
   const old = age >= OLD_DAYS;
   const order = msg?.order_name || k?.order_name;
   const who = k?.customer_name || msg?.sender || "", mail = k?.customer_email || msg?.customer_email || "";
-  const title = `${esc(who)}, ${esc(order || "sem encomenda")}${k?.order_total ? ` (${esc(k.order_total)})` : ""}`;
-  const meta = `${esc(names[store] || store)}. ${esc(CATEGORY[k?.category || msg?.category] || "")}. Desde ${esc(fmtDate(row?.created_at || draft?.created_at))}.${mail && mail !== who ? ` ${esc(mail)}` : ""}`;
-  const body = `
-    <div class="case-cols">
-      <div><h4>Email do cliente</h4><div class="quote">${msg?.subject ? `<b>${esc(msg.subject)}</b>\n` : ""}${esc(msg?.customer_text || "(texto não guardado, vê no Gmail da loja)")}</div></div>
-      <div><h4>Encomenda</h4><div class="quote">${msg?.order_info ? esc(msg.order_info) : order ? `${esc(order)}\n<span class="muted">Detalhes não guardados neste caso, vê na Shopify.</span>` : `<span class="muted">Não identificada.</span>`}</div></div>
-    </div>
+  const [first, ...rest] = (msg?.order_info || "").replace(/pagamento (\w+)|envio (\w+)/g, (_, a, b) => ORDER[a || b] || (a || b).toLowerCase()).split("\n");
+  art.innerHTML = `
+    <div class="case-head"><div class="grow"><h2>${esc(who)}</h2>
+        <p class="muted">${esc([mail !== who && mail, names[store] || store].filter(Boolean).join(" · "))}</p>
+        <div class="chips">${k?.urgent ? `<span class="chip red">Urgente</span>` : ""}<span class="chip">${esc(CATEGORY[k?.category || msg?.category] || "Outro")}</span>${old ? `<span class="chip amber">Resposta com ${age} dias</span>` : ""}</div></div>
+      ${k && !locked ? `<button class="btn close-case">Marcar como resolvido</button>` : ""}</div>
+    ${k ? `<div><p>${esc(k.summary)}</p><p class="todo" style="margin-top:12px"><b>O que fazer:</b> ${esc(k.todo)}</p></div>` : ""}
+    <dl class="facts">
+      <div><dt>Encomenda</dt><dd>${esc(order || "Não identificada")}${k?.order_total ? `, ${esc(k.order_total)}` : ""}</dd></div>
+      ${rest.length ? `<div><dt>Artigos e envio</dt><dd>${esc(rest.join("\n"))}</dd></div>` : ""}
+      ${first ? `<div><dt>Estado</dt><dd>${esc(first)}</dd></div>` : order ? `<div><dt>Estado</dt><dd class="muted">Não guardado, vê na Shopify</dd></div>` : ""}
+    </dl>
+    <div><h3>O cliente escreveu <span class="muted small">${esc(fmtDate(msg?.claimed_at || row?.created_at))}</span></h3>
+      <div class="quote">${msg?.subject ? `<b>${esc(msg.subject)}</b>\n` : ""}${esc(msg?.customer_text || "(texto não guardado, vê no Gmail da loja)")}</div></div>
     ${can && msg ? `<form class="reply">
+      <div><h3><label for="${id}">A tua resposta</label></h3>
+      <textarea id="${id}" placeholder="Não há rascunho. Escreve aqui a resposta.">${esc(draft?.body || "")}</textarea></div>
       ${old ? `<p class="todo">Esta resposta foi escrita há ${age} dias. Confirma na Shopify se ainda está certa antes de a enviar.</p>` : ""}
-      <label for="${id}"><b>Resposta ao cliente</b> <span class="muted small">Podes mudar o texto antes de enviar. A assinatura entra sozinha se faltar.</span></label>
-      <textarea id="${id}" rows="${draft?.body ? 9 : 4}" placeholder="Não há rascunho. Escreve aqui a resposta.">${esc(draft?.body || "")}</textarea>
       <fieldset class="refund" hidden><legend>Esta resposta confirma um reembolso total?</legend>
         <label><input type="radio" name="${id}" value="not_full"> Não</label>
         <label><input type="radio" name="${id}" value="owner_agreed"> Sim, e o dono da loja já concordou</label></fieldset>
       <div class="bar"><button class="btn primary send" type="submit">Aprovar e enviar</button>
         ${draft ? `<button class="btn danger reject" type="button">Rejeitar rascunho</button>` : ""}
         <span class="small say" role="status"></span></div>
-    </form>` : draft?.body ? `<h4>Rascunho</h4><div class="quote">${esc(draft.body)}</div>${locked ? "" : `<p class="muted small">Para o mudar ou enviar, abre a conversa no Gmail da loja.</p>`}` : ""}
+    </form>` : draft?.body ? `<div><h3>Rascunho</h3><div class="quote mine">${esc(draft.body)}</div>${locked ? "" : `<p class="muted small note">Para o mudar ou enviar, abre a conversa no Gmail da loja.</p>`}</div>` : ""}
     ${locked ? `<p class="todo">Reembolsos e trocas: só o Gonçalo responde a este caso.</p>` : ""}`;
-  art.innerHTML = k ? `
-    ${locked ? "" : `<div class="bar"><label class="small muted"><input type="checkbox" class="pick"> Selecionar</label><span class="grow"></span><button class="btn close-case">Marcar como resolvido</button></div>`}
-    <h3>${k.urgent ? `<span class="chip red">Urgente</span> ` : ""}${title}</h3>
-    <div class="muted small">${meta}</div>
-    <p>${esc(k.summary)}</p><p class="todo"><b>O que fazer:</b> ${esc(k.todo)}</p>${body}` : `
-    <details><summary><span class="head">${title}</span>${old ? ` <span class="chip amber">há ${age} dias</span>` : ""}<br><span class="muted small">${meta}</span></summary>${body}</details>`;
   if (!can || !msg) return art;
 
   const form = art.querySelector("form"), text = form.querySelector("textarea"), refund = form.querySelector(".refund");
@@ -780,9 +880,12 @@ function caseCard({ store, thread_id, row, k, msg, draft }, names, canSend, pend
     refund.disabled = working;
     send.disabled = working || !text.value.trim() || (!refund.hidden && !answer());
     if (reject) reject.disabled = working;
+    const waiting = !working && !refund.hidden && !answer();
+    if (waiting && !say.textContent) { tell("Responde primeiro à pergunta do reembolso."); say.dataset.hint = "1"; }
+    else if (!waiting && say.dataset.hint) { tell(""); }
     text.readOnly = working;
   };
-  const tell = (msgText, cls = "muted") => { say.className = "small say " + cls; say.textContent = msgText; };
+  const tell = (msgText, cls = "muted") => { say.className = "small say " + cls; say.textContent = msgText; delete say.dataset.hint; };
   const follow = async (reqId) => {
     working = true; refresh(); tell("O servidor está a tratar disto. Demora até 1 minuto…");
     const started = Date.now();
@@ -791,7 +894,8 @@ function caseCard({ store, thread_id, row, k, msg, draft }, names, canSend, pend
       if (!art.isConnected) return;
       const [d] = await q(sb.from("approvals").select("*").eq("id", reqId));
       if (d.status === "sent") {
-        art.innerHTML = `<h3><span class="chip teal">Enviado</span> ${esc(k?.customer_name || msg.sender)}, ${esc(order || "sem encomenda")}</h3><p${d.full_refund ? ` class="todo"` : ""}>${esc(d.result)}</p>`;
+        art.innerHTML = `<div class="sent"><span class="chip teal">Enviado</span><h2>${esc(who)}${order ? `, ${esc(order)}` : ""}</h2><p${d.full_refund ? ` class="todo"` : ` class="muted"`}>${esc(d.result)}</p></div>`;
+        art.dispatchEvent(new Event("sent"));
         return;
       }
       if (d.status === "rejected") { working = false; text.value = ""; text.placeholder = k ? "Rascunho apagado. Escreve outra resposta ou marca o caso como resolvido." : "Rascunho apagado. Podes escrever outra resposta; se não, isto sai da lista."; reject?.remove(); tell(d.result, "ok"); refresh(); return; }
@@ -836,10 +940,11 @@ function lisbonDayUtc(y, m, d) {
 async function viewBilling() {
   const today = new Date(new Date().toLocaleString("en-US", { timeZone: TZ }));
   const wrap = document.createElement("section");
-  wrap.innerHTML = `<div class="bar"><h2 class="grow">Faturação</h2><label class="small muted" for="month">Mês</label>
+  wrap.innerHTML = `<div class="bar"><label class="muted" for="month">Mês</label>
     <input id="month" class="btn" type="month" value="${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}"></div>
-    <div class="panel scroll"><table class="bill"><thead><tr><th>Cliente / loja</th><th>Plano</th><th class="num">Emails enviados</th><th class="num">Casos</th><th class="num">A cobrar</th></tr></thead><tbody></tbody></table></div>
-    <p class="muted small">Carrega num cliente para ver as lojas dele. Contam os emails enviados pelo programa e os rascunhos que enviaste do Gmail. Rascunhos por enviar não contam. Cada conversa passada para ti conta como um caso por mês. O setup cobra-se à parte. No dia 1 chega por email o mês anterior.</p>`;
+    <div class="sums"></div>
+    <div class="panel scroll"><table class="bill"><thead><tr><th>Cliente / loja</th><th class="hide-sm">Plano</th><th class="num">Emails enviados</th><th class="num">Casos</th><th class="num">A cobrar</th></tr></thead><tbody></tbody></table></div>
+    <p class="muted small note">Carrega num cliente para ver as lojas dele. Contam os emails enviados pelo programa e os rascunhos que enviaste do painel ou do Gmail. Rascunhos por enviar não contam. Cada conversa passada para ti conta como um caso por mês. O setup cobra-se à parte. No dia 1 chega por email o mês anterior.</p>`;
   const tbody = wrap.querySelector("tbody");
   const open = new Set();
   const load = async () => {
@@ -884,14 +989,16 @@ async function viewBilling() {
     const sorted = [...groups.entries()].sort(([a], [b]) => a.localeCompare(b, "pt"));
     const total = bills.reduce((t, b) => t + b.amount, 0);
     const sum = (bs, k) => bs.reduce((t, b) => t + b[k], 0);
+    wrap.querySelector(".sums").innerHTML = [["A cobrar este mês", eur(Math.round(total * 100) / 100)], ["Emails enviados", sum(bills, "sent")], ["Casos", sum(bills, "ncases")]]
+      .map(([label, v]) => `<div class="panel">${label}<b>${v}</b></div>`).join("");
     tbody.innerHTML = sorted.map(([client, bs]) => {
       const isOpen = open.has(client);
       return `<tr class="click client" data-client="${esc(client)}" aria-expanded="${isOpen}">
-          <td><span class="caret">${isOpen ? "▾" : "▸"}</span> <b>${esc(client)}</b> <span class="muted small">${bs.length} ${bs.length === 1 ? "loja" : "lojas"}</span></td><td></td>
+          <td><span class="caret">${isOpen ? "▾" : "▸"}</span> <b>${esc(client)}</b> <span class="muted small">${bs.length} ${bs.length === 1 ? "loja" : "lojas"}</span></td><td class="hide-sm"></td>
           <td class="num">${sum(bs, "sent")}</td><td class="num">${sum(bs, "ncases")}</td><td class="num"><b>${eur(Math.round(sum(bs, "amount") * 100) / 100)}</b></td></tr>` +
-        bs.map((b) => `<tr class="sub"${isOpen ? "" : " hidden"}><td>${esc(b.s.config.name)}</td><td>${esc(b.s.config.billing_plan)} <span class="muted small">(${eur(b.pe)} por email, ${eur(b.pc)} por caso)</span></td>
+        bs.map((b) => `<tr class="sub"${isOpen ? "" : " hidden"}><td>${esc(b.s.config.name)}</td><td class="hide-sm">${esc(PLAN[b.s.config.billing_plan] || b.s.config.billing_plan)} <span class="muted small">(${eur(b.pe)} por email, ${eur(b.pc)} por caso)</span></td>
           <td class="num">${b.sent}</td><td class="num">${b.ncases}</td><td class="num">${eur(b.amount)}${b.off ? `<br><span class="small muted">−${eur(b.off)} (${b.pct} % 1.º mês)</span>` : ""}</td></tr>`).join("");
-    }).join("") + (stores.length ? `<tr class="total"><td colspan="4"><b>Total</b></td><td class="num"><b>${eur(Math.round(total * 100) / 100)}</b></td></tr>` : `<tr><td colspan="5" class="muted">Ainda não há lojas.</td></tr>`);
+    }).join("") + (stores.length ? `<tr class="total"><td><b>Total</b></td><td class="hide-sm"></td><td colspan="2"></td><td class="num"><b>${eur(Math.round(total * 100) / 100)}</b></td></tr>` : `<tr><td colspan="5" class="muted">Ainda não há lojas.</td></tr>`);
     tbody.querySelectorAll("tr.client").forEach((tr) => tr.onclick = () => {
       const c = tr.dataset.client;
       open.has(c) ? open.delete(c) : open.add(c);
