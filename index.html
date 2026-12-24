@@ -2,7 +2,7 @@
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-3GW+HvW29rxW+N4gRUE3jYWg4iyXM2jyFlrMUYkieAU='; connect-src https://oswrflktvgxrnghmvzdy.supabase.co; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-4aJRDQvUCY2poDH47iBcq1yZAUyiE79oYmqxhQ+UWM0='; connect-src https://oswrflktvgxrnghmvzdy.supabase.co; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
@@ -117,6 +117,9 @@
   .wrote { margin-top: 8px; }
   .pt { border-left: 3px solid var(--teal); padding: 2px 0 2px 14px; margin-top: 12px; }
   .pt b { font-size: 13px; color: var(--muted); font-weight: 600; } .pt p { white-space: pre-line; }
+  .h-row { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+  .h-row h3 { margin: 0; }
+  .btn.tr { padding: 5px 12px; min-height: 34px; font-size: 13.5px; } .tr-say:empty { display: none; } .tr-say { margin-top: 8px; }
   .refund { border: 0; margin: 0; background: var(--amber-tint); border-radius: var(--r-sm); padding: 12px 14px; display: flex; flex-wrap: wrap; gap: 6px 22px; align-items: center; }
   .refund legend { float: left; font-weight: 600; padding: 0; }
   .refund label { cursor: pointer; }
@@ -895,7 +898,7 @@ const byThread = (rows) => { const m = new Map(); for (const r of rows) { const 
 // O que está à espera de alguém: casos e respostas prontas. Usado em Casos e na Visão geral.
 async function loadQueue() {
   const since = new Date(Date.now() - DRAFT_DAYS * 86400000).toISOString().replace("Z", "+00:00");
-  const [waiting, cases, offers, stores, draftRows, decisions, rewrites] = await Promise.all([
+  const [waiting, cases, offers, stores, draftRows, decisions, rewrites, translations] = await Promise.all([
     q(sb.from("threads").select("store, thread_id").eq("status", "waiting_goncalo")),
     q(sb.from("cases").select("store, thread_id, created_at, case_json").order("created_at", { ascending: false }).limit(500)),
     q(sb.from("accepted_offers").select("*").order("id", { ascending: false }).limit(20)),
@@ -904,6 +907,7 @@ async function loadQueue() {
     // Sem a tabela, o servidor ainda não tem a versão que envia o que aqui se aprova: mostram-se só os casos.
     q(sb.from("approvals").select("*").order("id", { ascending: false }).limit(20)).catch(() => null),
     q(sb.from("rewrites").select("*").order("id", { ascending: false }).limit(100)).catch(() => null),
+    q(sb.from("translations").select("*").order("id", { ascending: false }).limit(200)).catch(() => null),
   ]);
   const canSend = decisions !== null;
   const names = Object.fromEntries(stores.map((s) => [s.slug, s.config.name]));
@@ -931,11 +935,11 @@ async function loadQueue() {
   const written = rewrites && new Map();
   const refused = (w) => (decisions || []).some((d) => d.status === "rejected" && d.message_id === w.message_id && d.finished_at > w.finished_at);
   for (const w of [...(rewrites || [])].reverse()) refused(w) ? written.delete(w.store + "|" + w.message_id) : written.set(w.store + "|" + w.message_id, w);
-  return { items, ready, offers, decisions, canSend, names, key, msgRows, busy, stores, written };
+  return { items, ready, offers, decisions, canSend, names, key, msgRows, busy, stores, written, translations };
 }
 
 async function viewCases() {
-  const { items, ready, offers, decisions, canSend, names, key, msgRows, busy, written } = await loadQueue();
+  const { items, ready, offers, decisions, canSend, names, key, msgRows, busy, written, translations } = await loadQueue();
   const wrap = document.createElement("section");
   // Reembolsos e trocas são só do admin. As regras verdadeiras estão na base de dados e no servidor.
   const adminOnly = new Set();
@@ -983,7 +987,8 @@ async function viewCases() {
       <span class="l1"><b>${esc(who)}</b>${k?.urgent ? `<span class="chip red">Urgente</span>` : days >= OLD_DAYS ? `<span class="chip amber">há ${days} dias</span>` : `<span class="muted small">${esc(ago(x.row?.created_at || draft?.created_at))}</span>`}</span>
       <span class="l2">${esc([CATEGORY[k?.category || msg?.category], order].filter(Boolean).join(" · "))}</span>
       <span class="l2">${esc(k?.summary || msg?.customer_text || "")}</span></button>`;
-    const entry = { item, art: caseCard(x, names, canSend, busy.get(key(x)), locked(x), written && { last: written.get(x.store + "|" + msg?.message_id) }) };
+    const entry = { item, art: caseCard(x, names, canSend, busy.get(key(x)), locked(x), written && { last: written.get(x.store + "|" + msg?.message_id) },
+      translations && msg && translations.filter((t) => t.store === x.store && t.message_id === msg.message_id)) };
     entry.art.hidden = true;
     entry.art.addEventListener("sent", () => { item.classList.add("done"); item.querySelector(".pick")?.remove(); const c = item.querySelector(".l1 > span"); c.className = "chip teal"; c.textContent = "Enviado"; });
     item.querySelector(".open").onclick = () => show(entry);
@@ -1030,7 +1035,7 @@ function decisionChip(d) {
   return ["A tratar…", "amber"];
 }
 
-function caseCard({ store, thread_id, row, k, msg, draft }, names, canSend, pending, locked, claude) {
+function caseCard({ store, thread_id, row, k, msg, draft }, names, canSend, pending, locked, claude, translated) {
   const can = canSend && !locked;
   const art = document.createElement("article");
   art.className = "case";
@@ -1056,15 +1061,18 @@ function caseCard({ store, thread_id, row, k, msg, draft }, names, canSend, pend
       ${rest.length ? `<div><dt>Artigos e envio</dt><dd>${esc(rest.join("\n"))}</dd></div>` : ""}
       ${first ? `<div><dt>Estado</dt><dd>${esc(first)}</dd></div>` : order ? `<div><dt>Estado</dt><dd class="muted">Não guardado, vê na Shopify</dd></div>` : ""}
     </dl>
-    <div><h3>O cliente escreveu <span class="muted small">${esc(fmtDate(msg?.claimed_at || row?.created_at))}</span></h3>
-      <div class="quote">${msg?.subject ? `<b>${esc(msg.subject)}</b>\n` : ""}${esc(msg?.customer_text || "(texto não guardado, vê no Gmail da loja)")}</div></div></div>
+    <div><div class="h-row"><h3>O cliente escreveu <span class="muted small">${esc(fmtDate(msg?.claimed_at || row?.created_at))}</span></h3>${translated ? `<button class="btn tr" type="button">Ver em português</button>` : ""}</div>
+      <div class="quote">${msg?.subject ? `<b>${esc(msg.subject)}</b>\n` : ""}${esc(msg?.customer_text || "(texto não guardado, vê no Gmail da loja)")}</div>
+      <div class="pt customer-pt" hidden><b>O cliente, em português</b><p></p></div>
+      ${translated ? `<p class="small tr-say" role="status"></p>` : ""}</div></div>
     ${can && msg ? `<form class="reply">
       ${claude ? `<div class="tell"><h3><label for="${id}t">Diz ao Claude o que responder</label></h3>
         <div class="ask"><textarea id="${id}t" rows="2" maxlength="1500" placeholder="Em português. Ex.: a encomenda foi extraviada, reenviamos"></textarea><button class="btn write" type="button">Escrever</button></div>
         <p class="small wrote muted" role="status">Ele escreve o email na língua do cliente. Nada sai sem tu aprovares.</p></div>` : ""}
-      <div><h3><label for="${id}">A tua resposta</label></h3>
+      <div><div class="h-row"><h3><label for="${id}">A tua resposta</label></h3>${translated ? `<button class="btn tr" type="button">Ver em português</button>` : ""}</div>
       <textarea class="answer" id="${id}" placeholder="Não há rascunho. Escreve aqui a resposta.">${esc(draft?.body || "")}</textarea>
-        <div class="pt" hidden><b>O que diz, em português</b><p></p></div></div>
+        <div class="pt reply-pt" hidden><b>O que diz, em português</b><p></p></div>
+        ${translated ? `<p class="small tr-say" role="status"></p>` : ""}</div>
       ${old ? `<p class="todo">Esta resposta foi escrita há ${age} dias. Confirma na Shopify se ainda está certa antes de a enviar.</p>` : ""}
       <fieldset class="refund" hidden><legend>Esta resposta confirma um reembolso total?</legend>
         <label><input type="radio" name="${id}" value="not_full"> Não</label>
@@ -1072,15 +1080,57 @@ function caseCard({ store, thread_id, row, k, msg, draft }, names, canSend, pend
       <div class="bar"><button class="btn primary send" type="submit">Aprovar e enviar</button>
         ${draft ? `<button class="btn danger reject" type="button">Rejeitar rascunho</button>` : ""}
         <span class="small say" role="status"></span></div>
-    </form>` : draft?.body ? `<div><h3>Rascunho</h3><div class="quote mine">${esc(draft.body)}</div>${locked ? "" : `<p class="muted small note">Para o mudar ou enviar, abre a conversa no Gmail da loja.</p>`}</div>` : ""}
+    </form>` : draft?.body ? `<div><h3>Rascunho</h3><div class="quote mine">${esc(draft.body)}</div><div class="pt reply-pt" hidden><b>O que diz, em português</b><p></p></div>${locked ? "" : `<p class="muted small note">Para o mudar ou enviar, abre a conversa no Gmail da loja.</p>`}</div>` : ""}
     ${locked ? `<p class="todo">Reembolsos e trocas: só o Gonçalo responde a este caso.</p>` : ""}`;
-  if (!can || !msg) return art;
+  // Ver em português: só para ler. O que se envia é sempre o texto da caixa.
+  const box = art.querySelector("textarea.answer"), current = () => (box ? box.value : draft?.body || "").trim();
+  const customerPt = art.querySelector(".customer-pt"), replyPt = art.querySelector(".reply-pt");
+  let replyPtOf = null, translating = false;
+  const [trTop, trReply] = art.querySelectorAll(".tr");
+  const saySmall = (t, cls = "muted") => art.querySelectorAll(".tr-say").forEach((p) => { p.className = "small tr-say " + cls; p.textContent = t; });
+  const refreshTr = () => {
+    const need = { top: customerPt.hidden || (!trReply && replyPt && current() && replyPtOf !== current()), reply: current() && replyPtOf !== current() };
+    for (const [b, on] of [[trTop, need.top], [trReply, need.reply]]) if (b) { b.hidden = !on; b.disabled = translating; b.textContent = translating ? "A traduzir…" : "Ver em português"; }
+    if (replyPt && !replyPt.hidden) replyPt.querySelector("b").textContent = replyPtOf === current() ? "O que diz, em português" : "Tradução do texto antes de o mudares";
+  };
+  const showReplyPt = (t, of) => { replyPt.hidden = false; replyPt.querySelector("p").textContent = t; replyPtOf = of.trim(); };
+  const showTranslated = (t) => {
+    if (t.customer_pt) { customerPt.hidden = false; customerPt.querySelector("p").textContent = t.customer_pt; }
+    if (t.reply_pt && replyPt && (t.reply_text || "").trim() === current()) showReplyPt(t.reply_pt, t.reply_text);
+  };
+  const waitTranslated = async (rowId) => {
+    translating = true; refreshTr(); saySmall("A traduzir. Demora até 1 minuto…");
+    const started = Date.now();
+    for (;;) {
+      await new Promise((r) => setTimeout(r, 3000));
+      if (!art.isConnected) return;
+      const [t] = await q(sb.from("translations").select("*").eq("id", rowId));
+      if (t.status === "done") { translating = false; showTranslated(t); saySmall(""); refreshTr(); return; }
+      if (t.status === "failed") { translating = false; saySmall(t.result, "err"); refreshTr(); return; }
+      if (Date.now() - started > 5 * 60000) { translating = false; saySmall("O servidor não está a responder. Tenta mais tarde.", "err"); refreshTr(); return; }
+    }
+  };
+  const failTr = (e) => { translating = false; refreshTr(); saySmall(/translations_one_open/.test(e.message) ? "Já está a ser traduzido. Espera um pouco e atualiza a página." : `Erro: ${e.message}`, "err"); };
+  art.querySelectorAll(".tr").forEach((b) => b.onclick = async () => {
+    translating = true; refreshTr();
+    try {
+      const [t] = await q(sb.from("translations").insert({ store, thread_id, message_id: msg.message_id, reply_text: current() || null, requested_by: me }).select());
+      await waitTranslated(t.id);
+    } catch (e) { failTr(e); }
+  });
+  // O que já foi traduzido fica à vista, sem pagar outra vez.
+  const restoreTr = () => {
+    for (const t of [...(translated || [])].reverse()) if (t.status === "done") showTranslated(t);
+    const open = (translated || []).find((t) => t.status === "pending" || t.status === "working");
+    if (open) waitTranslated(open.id).catch(failTr); else refreshTr();
+  };
+  if (!can || !msg) { restoreTr(); return art; }
 
   const form = art.querySelector("form"), text = form.querySelector("textarea.answer"), refund = form.querySelector(".refund");
   const send = form.querySelector(".send"), reject = form.querySelector(".reject"), say = form.querySelector(".say");
   const answer = () => refund.hidden ? null : refund.querySelector("input:checked")?.value || null;
   let working = false, writing = false, asked = Boolean(decision.full_refund);
-  const pt = form.querySelector(".pt"), tellBox = form.querySelector(".tell textarea"), write = form.querySelector(".write"), wrote = form.querySelector(".wrote");
+  const pt = replyPt, tellBox = form.querySelector(".tell textarea"), write = form.querySelector(".write"), wrote = form.querySelector(".wrote");
   const refresh = () => {
     refund.hidden = !asked && !talksAboutRefund(text.value);
     refund.disabled = working;
@@ -1105,7 +1155,7 @@ function caseCard({ store, thread_id, row, k, msg, draft }, names, canSend, pend
         art.dispatchEvent(new Event("sent"));
         return;
       }
-      if (d.status === "rejected") { working = false; text.value = ""; pt.hidden = true; text.placeholder = k ? "Rascunho apagado. Escreve outra resposta ou marca o caso como resolvido." : "Rascunho apagado. Podes escrever outra resposta; se não, isto sai da lista."; reject?.remove(); tell(d.result, "ok"); refresh(); return; }
+      if (d.status === "rejected") { working = false; text.value = ""; pt.hidden = true; replyPtOf = null; refreshTr(); text.placeholder = k ? "Rascunho apagado. Escreve outra resposta ou marca o caso como resolvido." : "Rascunho apagado. Podes escrever outra resposta; se não, isto sai da lista."; reject?.remove(); tell(d.result, "ok"); refresh(); return; }
       if (d.status === "failed") { working = false; if (d.result === REFUND_QUESTION) asked = true; tell(d.result, "err"); refresh(); return; }
       if (Date.now() - started > 5 * 60000) { tell("O servidor não está a responder. O pedido fica guardado e segue quando ele voltar: não carregues outra vez.", "err"); return; }
     }
@@ -1123,13 +1173,13 @@ function caseCard({ store, thread_id, row, k, msg, draft }, names, canSend, pend
   };
   form.onsubmit = (ev) => { ev.preventDefault(); if (!send.disabled) ask("approve"); };
   if (reject) reject.onclick = () => ask("reject");
-  text.oninput = () => { if (!pt.hidden) pt.querySelector("b").textContent = "Tradução do texto antes de o mudares"; refresh(); };
+  text.oninput = () => { refreshTr(); refresh(); };
   refund.onchange = refresh;
   const say2 = (t, cls = "muted") => { wrote.className = "small wrote " + cls; wrote.textContent = t; };
   const showWritten = (w) => {
     text.value = w.reply_text; asked = Boolean(w.full_refund || decision.full_refund);
     refund.querySelectorAll("input").forEach((i) => { i.checked = false; });
-    pt.hidden = false; pt.querySelector("b").textContent = "O que diz, em português"; pt.querySelector("p").textContent = w.translation;
+    showReplyPt(w.translation, w.reply_text); refreshTr();
     if (w.note) say2(`Atenção: ${w.note}`, "todo"); else say2("Escrito. Confirma a tradução e envia, ou diz o que mudar.", "ok");
   };
   const waitWritten = async (rowId) => {
@@ -1160,6 +1210,7 @@ function caseCard({ store, thread_id, row, k, msg, draft }, names, canSend, pend
     if (last?.status === "done" && last.finished_at > (draft?.created_at || "") ) showWritten(last);
     else if (last && (last.status === "pending" || last.status === "working")) waitWritten(last.id).catch(failWrite);
   }
+  restoreTr();
   refresh();
   if (pending) follow(pending.id).catch((e) => tell(`Erro: ${e.message}`, "err"));
   return art;
