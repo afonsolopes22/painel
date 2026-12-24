@@ -95,6 +95,20 @@
   .case p { margin: 6px 0 0; max-width: 80ch; }
   .case .todo { background: var(--amber-tint); border-radius: var(--r-sm); padding: 8px 12px; }
 
+  .case h4 { margin: 14px 0 4px; font-size: 13px; color: var(--muted); font-weight: 600; }
+  .case-cols { display: grid; grid-template-columns: 1.4fr 1fr; gap: 0 18px; }
+  .quote { background: #F4F7F6; border: 1px solid var(--line); border-radius: var(--r-sm); padding: 10px 12px; white-space: pre-wrap;
+           overflow-wrap: anywhere; max-height: 240px; overflow: auto; }
+  .reply { display: grid; gap: 8px; margin-top: 16px; }
+  .reply textarea { border: 1px solid var(--line); border-radius: var(--r-sm); padding: 10px 12px; width: 100%; resize: vertical; line-height: 1.5; }
+  .reply textarea:read-only { background: #F4F7F6; color: var(--muted); }
+  .reply .refund { background: var(--amber-tint); border-radius: var(--r-sm); padding: 10px 12px; display: flex; flex-wrap: wrap; gap: 4px 20px; align-items: center; }
+  .reply .refund legend { float: left; font-size: 15px; margin: 0; }
+  .reply .todo { margin: 0; }
+  .case summary { cursor: pointer; }
+  .case summary .head { font-weight: 600; }
+  .reply .bar { margin: 4px 0 0; }
+
   form.store-form { padding: 22px; display: grid; gap: 22px; max-width: 760px; }
   fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 14px; }
   legend { font-weight: 600; font-size: 16px; margin-bottom: 4px; padding: 0; }
@@ -116,7 +130,7 @@
   @media (max-width: 720px) {
     .store { grid-template-columns: 1fr; }
     .store .controls { justify-content: flex-start; }
-    .two { grid-template-columns: 1fr; }
+    .two, .case-cols { grid-template-columns: 1fr; }
     .hide-sm { display: none; }
   }
   @media (prefers-reduced-motion: no-preference) { .btn, nav button { transition: background .15s, border-color .15s, color .15s; } }
@@ -182,7 +196,7 @@ const ACTION = {
   enviar: ["Resposta feita", "teal"], escalar: ["Passado para ti", "amber"], escalar_urgente: ["Urgente", "red"],
   waiting_update_draft: ["Rascunho atualizado", "amber"], ignorar: ["Ignorado", ""],
 };
-const KIND = { sent: ["Enviado ao cliente", "sent"], draft: ["Rascunho no Gmail", "draft"], draft_deleted: ["Rascunho substituído", "draft"], draft_sent: ["Rascunho enviado por ti", "sent"], sent_manual: ["Enviado por ti", "sent"] };
+const KIND = { sent: ["Enviado ao cliente", "sent"], draft: ["Rascunho no Gmail", "draft"], draft_deleted: ["Rascunho substituído", "draft"], draft_sent: ["Rascunho enviado por ti", "sent"], sent_manual: ["Enviado por ti", "sent"], send_failed: ["Envio falhou", "draft"] };
 
 // ------------------------------------------------------------------ entrada
 async function start() {
@@ -607,36 +621,73 @@ async function toggleDetail(tr, m) {
 }
 
 // ------------------------------------------------------------------ Casos
+const REFUND_QUESTION = "A resposta fala de reembolso: diz primeiro se confirma um reembolso total.";
+// Só para perguntar logo, sem esperar pelo servidor. Quem decide se falta a resposta é o servidor.
+const REFUND_HINT = /reembols|refund|r[üu]ckerstatt|geld zur[üu]ck|rembours|rimbors|terugbeta|geld terug|money back|vr[aá][tc]\S*\s+(\S+\s+){0,2}(pe[nň]az|peniaze|pen[eě]z|pen[ií]ze|sum|platb|čiastk|částk)|zwrot\S*\s+(pieni|[sś]rodk)|[åa]terbetal|tilbagebetal|hyvit|rahanpalaut|devol\S*\s+(\S+\s+)?(dinheiro|dinero)/i;
+const talksAboutRefund = (t) => { const x = t.replace(/(https?:\/\/|www\.)\S+/gi, " "); return REFUND_HINT.test(x) && !/\b(10|20|30)\s?%/.test(x); };
+const DRAFT_DAYS = 40;
+const OLD_DAYS = 2; // a partir daqui avisa-se que a resposta pode já não estar certa
+const daysSince = (iso) => Math.floor((Date.now() - new Date(iso)) / 86400000);
+
+async function inChunks(values, load) {
+  const out = [];
+  for (let i = 0; i < values.length; i += 40) out.push(...await load(values.slice(i, i + 40)));
+  return out;
+}
+const byThread = (rows) => { const m = new Map(); for (const r of rows) { const k = r.store + "|" + r.thread_id; if (!m.has(k)) m.set(k, r); } return m; };
+
 async function viewCases() {
-  const [threads, cases, offers, stores] = await Promise.all([
+  const since = new Date(Date.now() - DRAFT_DAYS * 86400000).toISOString().replace("Z", "+00:00");
+  const [waiting, cases, offers, stores, draftRows, decisions] = await Promise.all([
     q(sb.from("threads").select("store, thread_id").eq("status", "waiting_goncalo")),
     q(sb.from("cases").select("store, thread_id, created_at, case_json").order("created_at", { ascending: false }).limit(500)),
     q(sb.from("accepted_offers").select("*").order("id", { ascending: false }).limit(20)),
     q(sb.from("stores").select("slug, config")),
+    q(sb.from("outgoing").select("store, thread_id, created_at, body").eq("kind", "draft").gte("created_at", since).order("created_at", { ascending: false }).limit(500)),
+    // Sem a tabela, o servidor ainda não tem a versão que envia o que aqui se aprova: mostram-se só os casos.
+    q(sb.from("approvals").select("*").order("id", { ascending: false }).limit(20)).catch(() => null),
   ]);
+  const canSend = decisions !== null;
   const names = Object.fromEntries(stores.map((s) => [s.slug, s.config.name]));
-  const latest = new Map();
-  for (const c of cases) { const k = c.store + "|" + c.thread_id; if (!latest.has(k)) latest.set(k, c); }
-  const open = threads.map((t) => latest.get(t.store + "|" + t.thread_id)).filter(Boolean)
-    .sort((a, b) => (JSON.parse(b.case_json).urgent - JSON.parse(a.case_json).urgent) || a.created_at.localeCompare(b.created_at));
+  const key = (r) => r.store + "|" + r.thread_id;
+  const latestCase = byThread(cases), drafts = byThread(draftRows);
+  const waitingKeys = new Set(waiting.map(key));
+  const ids = [...new Set([...waiting, ...drafts.values()].map((r) => r.thread_id))];
+  const cols = "store, thread_id, message_id, action, category, sender, subject, customer_text, customer_email, order_name, decision_json, claimed_at";
+  const [msgRows, openRows, sentRows] = await Promise.all([
+    inChunks(ids, (part) => q(sb.from("messages").select(canSend ? cols + ", order_info" : cols).in("thread_id", part).in("state", ["done", "alert_failed"]).order("claimed_at", { ascending: false }).limit(1000))),
+    inChunks(ids, (part) => q(sb.from("threads").select("store, thread_id").eq("status", "open").in("thread_id", part))),
+    inChunks(ids, (part) => q(sb.from("outgoing").select("store, thread_id, created_at").in("kind", ["sent", "sent_manual"]).in("thread_id", part).order("created_at", { ascending: false }).limit(1000))),
+  ]);
+  const messages = byThread(msgRows), lastSent = byThread(sentRows);
+  const openKeys = new Set(openRows.map(key));
+  const busy = byThread((decisions || []).filter((d) => d.status === "pending" || d.status === "sending"));
+
+  const items = waiting.map((t) => ({ ...t, row: latestCase.get(key(t)), msg: messages.get(key(t)), draft: drafts.get(key(t)) })).filter((x) => x.row)
+    .map((x) => ({ ...x, k: JSON.parse(x.row.case_json) }))
+    .sort((a, b) => (b.k.urgent - a.k.urgent) || a.row.created_at.localeCompare(b.row.created_at));
+  // Respostas simples que o sistema não enviou sozinho: não são casos.
+  const ready = !canSend ? [] : [...drafts.values()].filter((d) => openKeys.has(key(d)) && !(lastSent.get(key(d))?.created_at > d.created_at) && !waitingKeys.has(key(d)) && messages.get(key(d))?.action === "enviar")
+    .map((d) => ({ store: d.store, thread_id: d.thread_id, draft: d, msg: messages.get(key(d)) }));
+
   const wrap = document.createElement("section");
-  wrap.innerHTML = `<div class="bar"><h2 class="grow">Casos à espera de ti</h2>${open.length > 1 ? `<button class="btn" id="close-selected" disabled>Marcar selecionados como resolvidos</button>` : ""}</div>
-    <div class="cases">${open.length ? open.map((c) => {
-      const k = JSON.parse(c.case_json);
-      return `<article class="panel case" data-store="${esc(c.store)}" data-thread="${esc(c.thread_id)}">
-        <div class="bar"><label class="small muted"><input type="checkbox" class="pick"> Selecionar</label><span class="grow"></span>
-          <button class="btn close-case">Marcar como resolvido</button></div>
-        <h3>${k.urgent ? `<span class="chip red">Urgente</span> ` : ""}${esc(k.customer_name)}, ${esc(k.order_name || "sem encomenda")}${k.order_total ? ` (${esc(k.order_total)})` : ""}</h3>
-        <div class="muted small">${esc(names[c.store] || c.store)}. ${esc(CATEGORY[k.category] || k.category)}. Desde ${esc(fmtDate(c.created_at))}. ${esc(k.customer_email)}</div>
-        <p>${esc(k.summary)}</p>
-        <p class="todo"><b>O que fazer:</b> ${esc(k.todo)}${k.has_draft ? " Há um rascunho pronto na conversa, no Gmail da loja." : ""}</p>
-        <p class="muted small">Quando resolveres, carrega em <b>Marcar como resolvido</b> (ou põe a etiqueta CS/Fechado na conversa no Gmail da loja). Se o cliente voltar a escrever, o caso volta a ser tratado.</p>
-      </article>`;
-    }).join("") : `<div class="panel empty">Nenhum caso à espera. Os casos novos aparecem aqui e no email das 9h.</div>`}</div>
+  const can = canSend && role === "admin";
+  wrap.innerHTML = `<div class="bar"><h2 class="grow">Casos à espera de ti</h2>${items.length > 1 ? `<button class="btn" id="close-selected" disabled>Marcar selecionados como resolvidos</button>` : ""}</div>
+    <div class="cases" id="waiting">${items.length ? "" : `<div class="panel empty">Nenhum caso à espera. Os casos novos aparecem aqui e no email das 9h.</div>`}</div>
+    ${ready.length ? `<div class="bar" style="margin:28px 0 4px"><h2>Respostas prontas a enviar</h2></div>
+      <p class="muted small" style="margin:0 0 14px">Perguntas simples que o sistema não enviou sozinho. Não contam como caso. Carrega numa para a ler e enviar.</p><div class="cases" id="ready"></div>` : ""}
+    ${decisions?.length ? `<div class="bar" style="margin-top:28px"><h2>Últimas decisões</h2></div>
+      <div class="panel scroll"><table><thead><tr><th>Quando</th><th>Loja</th><th>Quem</th><th>Decisão</th><th>Resultado</th></tr></thead><tbody>
+      ${decisions.map((d) => { const [label, tone] = decisionChip(d); return `<tr><td>${esc(fmtDate(d.requested_at))}</td><td>${esc(names[d.store] || d.store)}</td><td>${esc(d.requested_by)}</td>
+        <td><span class="chip ${tone}">${esc(label)}</span></td><td>${esc(d.result || "O servidor está a tratar disto.")}</td></tr>`; }).join("")}
+      </tbody></table></div>` : ""}
     ${offers.length ? `<div class="bar" style="margin-top:28px"><h2>Ofertas aceites (fazer o reembolso no Shopify)</h2></div>
       <div class="panel scroll"><table><thead><tr><th>Quando</th><th>Loja</th><th>Encomenda</th><th>Cliente</th><th class="num">Desconto</th><th class="num">Valor</th></tr></thead><tbody>
       ${offers.map((o) => `<tr><td>${esc(fmtDate(o.created_at))}</td><td>${esc(names[o.store] || o.store)}</td><td>${esc(o.order_name)}</td><td>${esc(o.customer_email)}</td><td class="num">${o.pct} %</td><td class="num">${esc(o.amount)} ${esc(o.currency)}</td></tr>`).join("")}
       </tbody></table></div>` : ""}`;
+  for (const x of items) wrap.querySelector("#waiting").append(caseCard(x, names, can, busy.get(key(x))));
+  for (const x of ready) wrap.querySelector("#ready").append(caseCard(x, names, can, busy.get(key(x))));
+
   const closeCases = async (arts) => {
     for (const a of arts) {
       await q(sb.from("threads").update({ status: "closed" }).eq("store", a.dataset.store).eq("thread_id", a.dataset.thread));
@@ -657,6 +708,97 @@ async function viewCases() {
     closeCases(arts).catch(fail);
   };
   return wrap;
+}
+
+function decisionChip(d) {
+  if (d.status === "sent") return [d.edited ? "Editado e enviado" : "Aprovado e enviado", "teal"];
+  if (d.status === "rejected") return ["Rascunho rejeitado", ""];
+  if (d.status === "failed") return ["Não enviado", "red"];
+  return ["A tratar…", "amber"];
+}
+
+function caseCard({ store, thread_id, row, k, msg, draft }, names, can, pending) {
+  const art = document.createElement("article");
+  art.className = "panel case";
+  art.dataset.store = store; art.dataset.thread = thread_id;
+  let decision = {};
+  try { decision = JSON.parse(msg?.decision_json || "{}"); } catch { /* decisão antiga */ }
+  const id = "r" + Math.random().toString(36).slice(2);
+  const age = draft ? daysSince(draft.created_at) : 0;
+  const old = age >= OLD_DAYS;
+  const order = msg?.order_name || k?.order_name;
+  const who = k?.customer_name || msg?.sender || "", mail = k?.customer_email || msg?.customer_email || "";
+  const title = `${esc(who)}, ${esc(order || "sem encomenda")}${k?.order_total ? ` (${esc(k.order_total)})` : ""}`;
+  const meta = `${esc(names[store] || store)}. ${esc(CATEGORY[k?.category || msg?.category] || "")}. Desde ${esc(fmtDate(row?.created_at || draft?.created_at))}.${mail && mail !== who ? ` ${esc(mail)}` : ""}`;
+  const body = `
+    <div class="case-cols">
+      <div><h4>Email do cliente</h4><div class="quote">${msg?.subject ? `<b>${esc(msg.subject)}</b>\n` : ""}${esc(msg?.customer_text || "(texto não guardado, vê no Gmail da loja)")}</div></div>
+      <div><h4>Encomenda</h4><div class="quote">${msg?.order_info ? esc(msg.order_info) : order ? `${esc(order)}\n<span class="muted">Detalhes não guardados neste caso, vê na Shopify.</span>` : `<span class="muted">Não identificada.</span>`}</div></div>
+    </div>
+    ${can && msg ? `<form class="reply">
+      ${old ? `<p class="todo">Esta resposta foi escrita há ${age} dias. Confirma na Shopify se ainda está certa antes de a enviar.</p>` : ""}
+      <label for="${id}"><b>Resposta ao cliente</b> <span class="muted small">Podes mudar o texto antes de enviar. A assinatura entra sozinha se faltar.</span></label>
+      <textarea id="${id}" rows="${draft?.body ? 9 : 4}" placeholder="Não há rascunho. Escreve aqui a resposta.">${esc(draft?.body || "")}</textarea>
+      <fieldset class="refund" hidden><legend>Esta resposta confirma um reembolso total?</legend>
+        <label><input type="radio" name="${id}" value="not_full"> Não</label>
+        <label><input type="radio" name="${id}" value="owner_agreed"> Sim, e o dono da loja já concordou</label></fieldset>
+      <div class="bar"><button class="btn primary send" type="submit">Aprovar e enviar</button>
+        ${draft ? `<button class="btn danger reject" type="button">Rejeitar rascunho</button>` : ""}
+        <span class="small say" role="status"></span></div>
+    </form>` : draft?.body ? `<h4>Rascunho</h4><div class="quote">${esc(draft.body)}</div><p class="muted small">Para o mudar ou enviar, abre a conversa no Gmail da loja.</p>` : ""}`;
+  art.innerHTML = k ? `
+    <div class="bar"><label class="small muted"><input type="checkbox" class="pick"> Selecionar</label><span class="grow"></span><button class="btn close-case">Marcar como resolvido</button></div>
+    <h3>${k.urgent ? `<span class="chip red">Urgente</span> ` : ""}${title}</h3>
+    <div class="muted small">${meta}</div>
+    <p>${esc(k.summary)}</p><p class="todo"><b>O que fazer:</b> ${esc(k.todo)}</p>${body}` : `
+    <details><summary><span class="head">${title}</span>${old ? ` <span class="chip amber">há ${age} dias</span>` : ""}<br><span class="muted small">${meta}</span></summary>${body}</details>`;
+  if (!can || !msg) return art;
+
+  const form = art.querySelector("form"), text = form.querySelector("textarea"), refund = form.querySelector(".refund");
+  const send = form.querySelector(".send"), reject = form.querySelector(".reject"), say = form.querySelector(".say");
+  const answer = () => refund.hidden ? null : refund.querySelector("input:checked")?.value || null;
+  let working = false, asked = Boolean(decision.full_refund);
+  const refresh = () => {
+    refund.hidden = !asked && !talksAboutRefund(text.value);
+    refund.disabled = working;
+    send.disabled = working || !text.value.trim() || (!refund.hidden && !answer());
+    if (reject) reject.disabled = working;
+    text.readOnly = working;
+  };
+  const tell = (msgText, cls = "muted") => { say.className = "small say " + cls; say.textContent = msgText; };
+  const follow = async (reqId) => {
+    working = true; refresh(); tell("O servidor está a tratar disto. Demora até 1 minuto…");
+    const started = Date.now();
+    for (;;) {
+      await new Promise((r) => setTimeout(r, 3000));
+      if (!art.isConnected) return;
+      const [d] = await q(sb.from("approvals").select("*").eq("id", reqId));
+      if (d.status === "sent") {
+        art.innerHTML = `<h3><span class="chip teal">Enviado</span> ${esc(k?.customer_name || msg.sender)}, ${esc(order || "sem encomenda")}</h3><p${d.full_refund ? ` class="todo"` : ""}>${esc(d.result)}</p>`;
+        return;
+      }
+      if (d.status === "rejected") { working = false; text.value = ""; text.placeholder = k ? "Rascunho apagado. Escreve outra resposta ou marca o caso como resolvido." : "Rascunho apagado. Podes escrever outra resposta; se não, isto sai da lista."; reject?.remove(); tell(d.result, "ok"); refresh(); return; }
+      if (d.status === "failed") { working = false; if (d.result === REFUND_QUESTION) asked = true; tell(d.result, "err"); refresh(); return; }
+      if (Date.now() - started > 5 * 60000) { tell("O servidor não está a responder. O pedido fica guardado e segue quando ele voltar: não carregues outra vez.", "err"); return; }
+    }
+  };
+  const ask = async (action) => {
+    working = true; refresh(); tell("A pedir…");
+    try {
+      const [d] = await q(sb.from("approvals").insert({ store, thread_id, message_id: msg.message_id, action, reply_text: action === "approve" ? text.value : null,
+        refund: action === "approve" ? answer() : null, requested_by: me }).select());
+      await follow(d.id);
+    } catch (e) {
+      working = false; refresh();
+      tell(/approvals_one_open/.test(e.message) ? "Já há um pedido a ser tratado para este cliente." : `Erro: ${e.message}`, "err");
+    }
+  };
+  form.onsubmit = (ev) => { ev.preventDefault(); if (!send.disabled) ask("approve"); };
+  if (reject) reject.onclick = () => ask("reject");
+  text.oninput = refresh; refund.onchange = refresh;
+  refresh();
+  if (pending) follow(pending.id).catch((e) => tell(`Erro: ${e.message}`, "err"));
+  return art;
 }
 
 // ------------------------------------------------------------------ Faturação
