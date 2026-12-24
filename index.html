@@ -2,7 +2,7 @@
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-6s7cstPD7q+xN/wYIzdzGBL9xWVvI6wwyv2LuWjs2Sg='; connect-src https://oswrflktvgxrnghmvzdy.supabase.co; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-G9FbDHA0Re5QSeJJyx+ErT8aUUIcL0r/8FUi1QKiMeQ='; connect-src https://oswrflktvgxrnghmvzdy.supabase.co; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
@@ -95,7 +95,7 @@
   .item .l1 b { flex: 1; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .item .l2 { font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .item.done { opacity: .6; }
-  .detail { min-height: 0; overflow: auto; }
+  .inbox > .detail { min-height: 0; overflow: auto; }
   .bulk { position: sticky; bottom: 0; background: #fff; border-top: 1px solid var(--line); padding: 10px 14px; }
   .bulk .btn { width: 100%; } .bulk .btn + .btn:not([hidden]) { margin-top: 8px; }
   .login #code { border-top: 1px solid var(--line); padding-top: 18px; }
@@ -161,11 +161,19 @@
   table.bill tr.sub td:first-child { padding-left: 42px; }
   table.bill tr.sub td { color: var(--muted); background: var(--sunk); }
   table.bill .caret { display: inline-block; width: 1em; color: var(--teal); }
-  .thread { display: grid; gap: 12px; }
-  .msg { max-width: 72ch; border-radius: 4px var(--r) var(--r) var(--r); padding: 12px 16px; background: #fff; border: 1px solid var(--line); white-space: pre-wrap; overflow-wrap: anywhere; }
-  .msg.sent, .msg.draft { justify-self: end; border-radius: var(--r) 4px var(--r) var(--r); border-color: transparent; padding: 12px 16px; text-align: left; display: block; }
-  .msg.sent { background: var(--teal-tint); } .msg.draft { background: var(--amber-tint); }
-  .msg b { display: block; font-size: 12.5px; color: var(--muted); font-weight: 600; margin-bottom: 4px; }
+  /* atividade: a conversa inteira, por ordem, numa coluna que se lê bem */
+  tr.is-open td { background: var(--sunk); border-bottom-color: transparent; }
+  .convo { display: grid; grid-template-columns: minmax(0, 700px) minmax(240px, 380px); gap: 32px; align-items: start; }
+  .convo ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+  .convo aside { display: grid; gap: 14px; } .convo aside h4 { font-size: 13.5px; color: var(--muted); font-weight: 600; margin-bottom: 2px; }
+  .msg { padding: 14px 18px; background: #fff; border: 1px solid var(--line); border-radius: var(--r-sm); margin-right: 44px; }
+  .msg.ours { margin: 0 0 0 44px; background: var(--teal-tint); border-color: transparent; } .msg.draft { background: var(--amber-tint); }
+  .msg header { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; color: var(--muted); margin-bottom: 6px; } .msg header b { color: var(--ink); font-weight: 600; } .msg header span { white-space: nowrap; }
+  .msg p { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .unused { margin-left: 44px; font-size: 13px; color: var(--muted); } .unused summary { cursor: pointer; } .unused p { white-space: pre-wrap; overflow-wrap: anywhere; padding: 10px 0 0 14px; }
+  @media (min-width: 1600px) { .convo { grid-template-columns: minmax(0, 860px) minmax(280px, 460px); gap: 48px; } }
+  @media (max-width: 1100px) { .convo { grid-template-columns: minmax(0, 1fr); gap: 20px; } .convo aside { order: -1; } }
+  @media (max-width: 860px) { .msg { margin-right: 0; } .msg.ours, .unused { margin-left: 16px; } }
   .sums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-bottom: 16px; }
   .sums div { padding: 16px 20px; color: var(--muted); font-size: 13.5px; }
   .sums span { display: block; }
@@ -260,8 +268,8 @@
     main { padding: 20px 16px 48px; } .sums.four b { font-size: 24px; } .needs { grid-template-columns: 1fr; gap: 10px; } .days { padding: 26px 10px 0; height: 180px; } .axis { padding: 8px 10px 14px; }
     .page { margin-bottom: 16px; } .state { margin-left: 0; width: 100%; }
     .inbox { grid-template-columns: minmax(0, 1fr); height: auto; min-height: 0; }
-    .list, .detail { overflow: visible; border: 0; }
-    .detail { display: none; } .inbox.reading .list { display: none; } .inbox.reading .detail { display: block; }
+    .list, .inbox > .detail { overflow: visible; border: 0; }
+    .inbox > .detail { display: none; } .inbox.reading .list { display: none; } .inbox.reading > .detail { display: block; }
     .back { display: block; margin: 14px 16px 0; }
     .case { padding: 18px 16px 22px; } .reply .bar { margin: 0 -16px -22px; padding: 12px 16px; } .case-head { flex-wrap: wrap; }
     .store { padding: 18px 16px; } .store-head h2 { width: 100%; } .store-head .grow { display: none; }
@@ -337,8 +345,10 @@ const CATEGORY = {
 const ACTION = {
   enviar: ["Resposta feita", "teal"], escalar: ["Passado para ti", "amber"], escalar_urgente: ["Urgente", "red"],
   waiting_update_draft: ["Rascunho atualizado", "amber"], ignorar: ["Ignorado", ""],
+  skip_replacement: ["Já tratado por ti", ""],
 };
-const KIND = { sent: ["Enviado ao cliente", "sent"], draft: ["Rascunho no Gmail", "draft"], draft_deleted: ["Rascunho substituído", "draft"], draft_sent: ["Rascunho enviado por ti", "sent"], sent_manual: ["Enviado por ti", "sent"], send_failed: ["Envio falhou", "draft"] };
+const KIND = { sent: "Enviado ao cliente", draft: "Rascunho por enviar", draft_deleted: "Rascunho que não foi usado", draft_sent: "Respondido por ti no Gmail", sent_manual: "Respondido por ti no Gmail", send_failed: "O envio falhou" };
+const SENT = ["sent", "draft_sent", "sent_manual"];
 
 // ------------------------------------------------------------------ entrada
 async function start() {
@@ -870,8 +880,12 @@ async function viewActivity() {
     const find = wrap.querySelector("#find").value.trim().toLowerCase().replace(/^#/, "");
     const rows = (await q(req)).filter((m) => !find || [m.sender, m.subject, m.order_name].some((x) => String(x || "").toLowerCase().includes(find)));
     tbody.innerHTML = rows.length ? "" : `<tr><td colspan="5" class="empty">${find ? "Nada encontrado nos últimos 100 emails." : "Ainda não há emails tratados."}</td></tr>`;
+    // "Passado para ti" só enquanto está por responder.
+    const ids = [...new Set(rows.filter((m) => /^(escalar|waiting)/.test(m.action || "") && m.thread_id).map((m) => m.thread_id))];
+    const sent = await inChunks(ids, (part) => q(sb.from("outgoing").select("store, thread_id, created_at").in("kind", SENT).in("thread_id", part).limit(1000)));
+    const answered = (m) => /^(escalar|waiting)/.test(m.action || "") && sent.some((o) => o.store === m.store && o.thread_id === m.thread_id && o.created_at > m.claimed_at);
     for (const m of rows) {
-      const [label, tone] = m.state === "processing" ? (Date.now() - new Date(m.claimed_at) < 15 * 60000 ? ["A tratar…", "amber"] : ["A meio (ficou preso)", "red"]) : m.state === "alert_failed" ? ["Alerta por enviar", "red"] : (ACTION[m.action] || [m.action || "", ""]);
+      const [label, tone] = m.state === "done" && answered(m) ? ["Respondido", "teal"] : m.state === "processing" ? (Date.now() - new Date(m.claimed_at) < 15 * 60000 ? ["A tratar…", "amber"] : ["A meio (ficou preso)", "red"]) : m.state === "alert_failed" ? ["Alerta por enviar", "red"] : (ACTION[m.action] || [m.action || "", ""]);
       const tr = document.createElement("tr");
       tr.className = "click"; tr.tabIndex = 0;
       tr.innerHTML = `<td><b>${esc(m.sender)}</b><span class="sub-line">${esc(m.subject || "Sem assunto")}</span></td><td class="hide-sm">${esc(CATEGORY[m.category] || m.category || "")}</td>
@@ -888,21 +902,24 @@ async function viewActivity() {
 }
 
 async function toggleDetail(tr, m) {
-  if (tr.nextElementSibling?.classList.contains("detail")) { tr.nextElementSibling.remove(); return; }
+  if (tr.nextElementSibling?.classList.contains("detail")) { tr.nextElementSibling.remove(); tr.classList.remove("is-open"); return; }
   const td = document.createElement("td");
   td.colSpan = 5;
   const row = document.createElement("tr");
   row.className = "detail"; row.append(td);
-  tr.after(row);
+  tr.after(row); tr.classList.add("is-open");
   td.innerHTML = `<p class="muted">A carregar…</p>`;
   try {
-    const out = m.thread_id ? await q(sb.from("outgoing").select("kind, created_at, body").eq("store", m.store).eq("thread_id", m.thread_id).gte("created_at", m.claimed_at).order("created_at").limit(5)) : [];
-    td.innerHTML = `<div class="thread">
-      ${m.summary ? `<p><b>Resumo:</b> ${esc(m.summary)}</p>` : ""}
-      <div class="msg client"><b>Cliente, ${esc(fmtDate(m.claimed_at))}</b>${esc(m.customer_text || "(texto não guardado)")}</div>
-      ${out.map((o) => `<div class="msg ${KIND[o.kind]?.[1] || ""}"><b>${esc(KIND[o.kind]?.[0] || o.kind)}, ${esc(fmtDate(o.created_at))}</b>${esc(o.body || "(sem texto guardado)")}</div>`).join("")}
-      ${!out.length ? `<p class="muted small">Sem resposta da app nesta conversa (passada para ti ou ignorada).</p>` : ""}
-    </div>`;
+    const [got, out] = !m.thread_id ? [[m], []] : await Promise.all([
+      q(sb.from("messages").select("claimed_at, customer_text").eq("store", m.store).eq("thread_id", m.thread_id).order("claimed_at", { ascending: false }).limit(20)),
+      q(sb.from("outgoing").select("kind, created_at, body").eq("store", m.store).eq("thread_id", m.thread_id).order("created_at", { ascending: false }).limit(20)),
+    ]);
+    const steps = [...got.map((x) => ({ at: x.claimed_at, text: x.customer_text })), ...out.map((o) => ({ at: o.created_at, kind: o.kind, text: o.body }))].sort((a, b) => a.at.localeCompare(b.at));
+    const step = ({ at, kind, text }) => kind === "draft_deleted"
+      ? `<li><details class="unused"><summary>${KIND[kind]}, ${esc(fmtDate(at))}</summary><p>${esc(text || "(texto não guardado)")}</p></details></li>`
+      : `<li class="msg${kind ? " ours" : ""}${["draft", "send_failed"].includes(kind) ? " draft" : ""}"><header><b>${esc(kind ? KIND[kind] || kind : "Cliente")}</b><span>${esc(fmtDate(at))}</span></header><p>${esc(text || (kind ? "O texto está no Gmail da loja." : "(texto não guardado)"))}</p></li>`;
+    td.innerHTML = `<div class="convo"><ol>${steps.map(step).join("")}${out.length ? "" : `<li class="muted small">Não saiu nenhuma resposta nesta conversa.</li>`}</ol>
+      <aside>${m.summary ? `<div><h4>Resumo</h4><p>${esc(m.summary)}</p></div>` : ""}<div><h4>Encomenda</h4><p>${esc(m.order_name || "Não identificada")}</p></div></aside></div>`;
   } catch (e) { td.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
 }
 
