@@ -388,17 +388,22 @@ async function render() {
 const TITLES = { geral: "Visão geral", casos: "Casos", atividade: "Atividade", lojas: "Lojas", equipa: "Funcionários", faturacao: "Faturação" };
 const PLAN = { fundador: "Founding", normal: "Standard", pro: "Pro", interno: "Interno" };
 async function statusLine() {
-  const [waiting, control, problems, last] = await Promise.all([
+  const [waiting, control, problems, last, rounds, active] = await Promise.all([
     q(sb.from("threads").select("*", { count: "exact", head: true }).eq("status", "waiting_goncalo")),
     q(sb.from("control").select("scope").eq("paused", 1)),
     q(sb.from("store_problems").select("store")),
     q(sb.from("messages").select("claimed_at").order("claimed_at", { ascending: false }).limit(1)),
+    q(sb.from("rounds").select("store, finished_at")).catch(() => []),
+    q(sb.from("stores").select("slug")),
   ]);
+  // As rondas são de 4 em 4 horas. Se uma loja ativa falhar uma, avisa-se em vez de dizer que está tudo bem.
+  const late = rounds.filter((x) => active.some((s) => s.slug === x.store) && Date.now() - new Date(x.finished_at) > 4.5 * 3600000 && !control.some((c) => c.scope === "*" || c.scope === x.store)).map((x) => x.finished_at).sort()[0];
   const badge = document.getElementById("n-casos");
   badge.hidden = !waiting; badge.textContent = waiting; badge.setAttribute("aria-label", `${waiting} à espera`);
   let line, tone = "";
   if (control.some((c) => c.scope === "*")) [line, tone] = ["Tudo em pausa: nenhum email está a ser respondido", "off"];
   else if (problems.length) [line, tone] = [`${problems.length === 1 ? "Uma loja não consegue" : problems.length + " lojas não conseguem"} ligar à Shopify`, "bad"];
+  else if (late) [line, tone] = [`Os emails não são vistos desde ${fmtDate(late)}. Carrega em Correr agora, em Lojas`, "bad"];
   else line = "Tudo a correr";
   const paused = control.filter((c) => c.scope !== "*").length;
   const sub = [`último email tratado ${ago(last[0]?.claimed_at)}`];
