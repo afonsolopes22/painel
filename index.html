@@ -2,7 +2,7 @@
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-9nos8rqZH8gpxqdKdBNNMLQ5lEfeNV39j1jGN7BRWBM='; connect-src https://oswrflktvgxrnghmvzdy.supabase.co; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-l0AY7G/RVEhxqdC0TGQPxw2EJagQeDVHStIGNphtvXo='; connect-src https://oswrflktvgxrnghmvzdy.supabase.co; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
@@ -98,7 +98,7 @@
   .detail { min-height: 0; overflow: auto; }
   .bulk { position: sticky; bottom: 0; background: #fff; border-top: 1px solid var(--line); padding: 10px 14px; }
   .bulk .btn { width: 100%; } .bulk .btn + .btn:not([hidden]) { margin-top: 8px; }
-  .login #paste { border-top: 1px solid var(--line); padding-top: 18px; }
+  .login #code { border-top: 1px solid var(--line); padding-top: 18px; }
   .back { display: none; }
   .case { padding: 24px 28px 28px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
   .info { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; min-width: 0; align-content: start; }
@@ -368,33 +368,38 @@ async function start() {
   render();
 }
 
+const loginError = (m) => {
+  const wait = m.match(/after (\d+) seconds/)?.[1];
+  if (wait) return `Já foi enviado um email há pouco. Vê se chegou, ou espera ${wait} segundos para pedir outro.`;
+  return /rate limit/i.test(m) ? "Já foram enviados demasiados emails. Espera uma hora e tenta outra vez." : `Não foi possível enviar: ${m}`;
+};
+
 function showLogin(msg = "") {
   document.getElementById("top").hidden = true;
   app.innerHTML = `<div class="panel login">
     <h1>Entrar no Meridian Helm</h1>
-    <p class="muted">Recebes um link por email. Não há password.</p>
+    <p class="muted">Recebes um ${INSTALLED ? "código" : "link"} por email. Não há password.</p>
     <form id="login">
       <label for="email">O teu email</label>
       <input id="email" type="email" required autocomplete="email" placeholder="nome@exemplo.com">
-      <button class="btn primary" type="submit">Enviar link de entrada</button>
+      <button class="btn primary" type="submit">${INSTALLED ? "Enviar código" : "Enviar link de entrada"}</button>
       <p id="login-msg" role="status">${msg}</p>
     </form>
-    ${INSTALLED ? `<form id="paste" hidden><label for="link">Cola aqui o link do email</label>
-      <p class="muted small">No email, carrega sem largar no link, escolhe Copiar e cola-o aqui. Só é preciso da primeira vez.</p>
-      <input id="link" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" required>
-      <button class="btn primary" type="submit">Entrar</button><p id="paste-msg" class="err" role="status"></p></form>` : ""}</div>`;
-  // A app instalada no iPhone não partilha a entrada com o Safari, onde o link do email abre.
-  const paste = document.getElementById("paste");
-  if (paste) paste.onsubmit = async (ev) => {
+    ${INSTALLED ? `<form id="code" hidden><label for="otp">Código que veio no email</label>
+      <p class="muted small">Escreve só os números. Não carregues no link do email: gasta o código.</p>
+      <input id="otp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="12" required>
+      <button class="btn primary" type="submit">Entrar</button><p id="code-msg" class="err" role="status"></p></form>` : ""}</div>`;
+  // A app instalada no iPhone não partilha a entrada com o Safari, onde o link do email abre. E carregar sem largar
+  // no link, para o copiar, já o gasta (o iPhone pré-visualiza a página). Por isso, na app entra-se com o código.
+  const code = document.getElementById("code");
+  let sentTo = "";
+  if (code) code.onsubmit = async (ev) => {
     ev.preventDefault();
-    const out = document.getElementById("paste-msg");
-    let u = null;
-    try { u = new URL(document.getElementById("link").value.trim()); } catch { /* não é um link */ }
-    const token_hash = u?.origin === new URL(CFG.supabaseUrl).origin && u.searchParams.get("token");
-    if (!token_hash) { out.textContent = "Isto não é o link do email. Copia o link outra vez, sem o abrir."; return; }
+    const out = document.getElementById("code-msg"), token = document.getElementById("otp").value.replace(/\D/g, "");
+    if (token.length < 6) { out.textContent = "O código tem pelo menos 6 números."; return; }
     out.textContent = "";
-    const { error } = await sb.auth.verifyOtp({ token_hash, type: u.searchParams.get("type") || "magiclink" });
-    if (error) out.textContent = "Esse link já foi usado ou passou do prazo. Pede outro.";
+    const { error } = await sb.auth.verifyOtp({ email: sentTo, token, type: "email" });
+    if (error) out.textContent = "Código errado, já usado ou fora do prazo. Confirma os números ou pede outro.";
   };
   document.getElementById("login").onsubmit = async (ev) => {
     ev.preventDefault();
@@ -402,8 +407,8 @@ function showLogin(msg = "") {
     const out = document.getElementById("login-msg");
     const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.href.split("#")[0] } });
     out.className = error ? "err" : "ok";
-    out.textContent = error ? `Não foi possível enviar: ${error.message}` : paste ? `Link enviado para ${email}.` : `Link enviado para ${email}. Abre-o neste mesmo browser.`;
-    if (paste && !error) paste.hidden = false;
+    out.textContent = error ? loginError(error.message) : code ? `Email enviado para ${email}.` : `Link enviado para ${email}. Abre-o neste mesmo browser.`;
+    if (code && !error) { sentTo = email; code.hidden = false; document.getElementById("otp").focus(); }
   };
 }
 async function logout() { await sb.auth.signOut(); showLogin(); }
