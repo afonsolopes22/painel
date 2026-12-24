@@ -117,6 +117,11 @@
   .field .help { color: var(--muted); font-size: 13px; }
   .field input, .field select, .field textarea { border: 1px solid var(--line); border-radius: var(--r-sm); padding: 8px 10px; background: #fff; width: 100%; }
   .field input:invalid:not(:placeholder-shown) { border-color: var(--red); }
+  .field input[type="checkbox"] { width: auto; }
+  .pick-stores { gap: 6px; margin: 8px 0; }
+  .pick-stores legend { font-size: 15px; font-weight: 500; }
+  .pick-stores label { font-weight: 400; display: flex; gap: 8px; align-items: center; }
+  #staff-form { padding: 16px 20px 20px; border-top: 1px solid var(--line); max-width: 480px; }
   .two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
   .err { color: var(--red); font-weight: 500; }
   .ok { color: var(--teal); font-weight: 500; }
@@ -353,18 +358,19 @@ async function staffSection(stores) {
   const names = Object.fromEntries(stores.map((s) => [s.slug, s.config.name]));
   const sec = document.createElement("section");
   sec.innerHTML = `<div class="bar"><h2 class="grow">Funcionários</h2></div>
-    <p class="muted small">Um funcionário entra com o email dele e só vê os Casos e a Atividade das lojas que escolheres. Pode marcar casos como resolvidos. Não vê lojas, passwords nem faturação, e os avisos continuam a ir só para ti.</p>
+    <p class="muted small">Um funcionário entra com o email dele e só vê os Casos e a Atividade das lojas que escolheres. Pode mudar, enviar e rejeitar respostas e marcar casos como resolvidos. Reembolsos, devoluções, trocas e cancelamentos vê, mas só tu respondes. Não vê lojas, passwords nem faturação, e os avisos continuam a ir só para ti.</p>
     <div class="panel">
       ${staff.length ? `<table><tbody>${staff.map((f) => `<tr><td><b>${esc(f.email)}</b></td>
-        <td class="muted">${f.stores.length ? f.stores.map((s) => esc(names[s] || s)).join(", ") : "Nenhuma loja"}</td>
+        <td class="muted">${f.stores.length ? f.stores.map((s) => esc(names[s] || s)).join(", ") : `<span class="chip red">Sem loja: não vê nada</span>`}</td>
         <td class="num"><button class="btn" data-edit="${esc(f.email)}">Mudar lojas</button> <button class="btn" data-del="${esc(f.email)}">Remover</button></td></tr>`).join("")}</tbody></table>`
         : `<p class="muted">Ainda não há funcionários.</p>`}
       <form id="staff-form" class="field">
         <label for="staff-email">Email do funcionário</label>
         <input id="staff-email" type="email" required placeholder="nome@exemplo.com">
-        <fieldset><legend class="small muted">Lojas que pode ver</legend>
-          ${stores.map((s) => `<label class="small"><input type="checkbox" name="st" value="${esc(s.slug)}"> ${esc(s.config.name)}</label>`).join("<br>")}
+        <fieldset class="pick-stores"><legend>Lojas que pode ver</legend>
+          ${stores.map((s) => `<label><input type="checkbox" name="st" value="${esc(s.slug)}"> ${esc(s.config.name)}</label>`).join("")}
         </fieldset>
+        <p class="err small" id="staff-msg" role="alert" hidden>Escolhe pelo menos uma loja. Sem loja, não vê nada quando entra.</p>
         <button class="btn primary" type="submit">Guardar funcionário</button>
       </form>
     </div>`;
@@ -383,6 +389,8 @@ async function staffSection(stores) {
     ev.preventDefault();
     const email = form.querySelector("#staff-email").value.trim().toLowerCase();
     const chosen = [...form.querySelectorAll('[name="st"]:checked')].map((cb) => cb.value);
+    form.querySelector("#staff-msg").hidden = chosen.length > 0;
+    if (!chosen.length) return;
     try { await q(sb.from("staff").upsert({ email, stores: chosen })); render(); } catch (e) { fail(e); }
   };
   return sec;
@@ -625,6 +633,7 @@ const REFUND_QUESTION = "A resposta fala de reembolso: diz primeiro se confirma 
 // Só para perguntar logo, sem esperar pelo servidor. Quem decide se falta a resposta é o servidor.
 const REFUND_HINT = /reembols|refund|r[üu]ckerstatt|geld zur[üu]ck|rembours|rimbors|terugbeta|geld terug|money back|vr[aá][tc]\S*\s+(\S+\s+){0,2}(pe[nň]az|peniaze|pen[eě]z|pen[ií]ze|sum|platb|čiastk|částk)|zwrot\S*\s+(pieni|[sś]rodk)|[åa]terbetal|tilbagebetal|hyvit|rahanpalaut|devol\S*\s+(\S+\s+)?(dinheiro|dinero)/i;
 const talksAboutRefund = (t) => { const x = t.replace(/(https?:\/\/|www\.)\S+/gi, " "); return REFUND_HINT.test(x) && !/\b(10|20|30)\s?%/.test(x); };
+const ADMIN_ONLY = ["devolucao", "reclamacao", "troca", "danificado", "chargeback"];
 const DRAFT_DAYS = 40;
 const OLD_DAYS = 2; // a partir daqui avisa-se que a resposta pode já não estar certa
 const daysSince = (iso) => Math.floor((Date.now() - new Date(iso)) / 86400000);
@@ -671,7 +680,13 @@ async function viewCases() {
     .map((d) => ({ store: d.store, thread_id: d.thread_id, draft: d, msg: messages.get(key(d)) }));
 
   const wrap = document.createElement("section");
-  const can = canSend && role === "admin";
+  // Reembolsos e trocas são só do admin. As regras verdadeiras estão na base de dados e no servidor.
+  const adminOnly = new Set();
+  for (const m of msgRows) {
+    let d = {}; try { d = JSON.parse(m.decision_json || "{}"); } catch { /* decisão antiga */ }
+    if (ADMIN_ONLY.includes(m.category) || (m.category === "cancelamento" && m.action !== "enviar") || d.full_refund || d.offered_pct != null || d.accepted_pct != null) adminOnly.add(key(m));
+  }
+  const locked = (x) => role !== "admin" && adminOnly.has(key(x));
   wrap.innerHTML = `<div class="bar"><h2 class="grow">Casos à espera de ti</h2>${items.length > 1 ? `<button class="btn" id="close-selected" disabled>Marcar selecionados como resolvidos</button>` : ""}</div>
     <div class="cases" id="waiting">${items.length ? "" : `<div class="panel empty">Nenhum caso à espera. Os casos novos aparecem aqui e no email das 9h.</div>`}</div>
     ${ready.length ? `<div class="bar" style="margin:28px 0 4px"><h2>Respostas prontas a enviar</h2></div>
@@ -685,8 +700,8 @@ async function viewCases() {
       <div class="panel scroll"><table><thead><tr><th>Quando</th><th>Loja</th><th>Encomenda</th><th>Cliente</th><th class="num">Desconto</th><th class="num">Valor</th></tr></thead><tbody>
       ${offers.map((o) => `<tr><td>${esc(fmtDate(o.created_at))}</td><td>${esc(names[o.store] || o.store)}</td><td>${esc(o.order_name)}</td><td>${esc(o.customer_email)}</td><td class="num">${o.pct} %</td><td class="num">${esc(o.amount)} ${esc(o.currency)}</td></tr>`).join("")}
       </tbody></table></div>` : ""}`;
-  for (const x of items) wrap.querySelector("#waiting").append(caseCard(x, names, can, busy.get(key(x))));
-  for (const x of ready) wrap.querySelector("#ready").append(caseCard(x, names, can, busy.get(key(x))));
+  for (const x of items) wrap.querySelector("#waiting").append(caseCard(x, names, canSend, busy.get(key(x)), locked(x)));
+  for (const x of ready) wrap.querySelector("#ready").append(caseCard(x, names, canSend, busy.get(key(x)), locked(x)));
 
   const closeCases = async (arts) => {
     for (const a of arts) {
@@ -717,7 +732,8 @@ function decisionChip(d) {
   return ["A tratar…", "amber"];
 }
 
-function caseCard({ store, thread_id, row, k, msg, draft }, names, can, pending) {
+function caseCard({ store, thread_id, row, k, msg, draft }, names, canSend, pending, locked) {
+  const can = canSend && !locked;
   const art = document.createElement("article");
   art.className = "panel case";
   art.dataset.store = store; art.dataset.thread = thread_id;
@@ -745,9 +761,10 @@ function caseCard({ store, thread_id, row, k, msg, draft }, names, can, pending)
       <div class="bar"><button class="btn primary send" type="submit">Aprovar e enviar</button>
         ${draft ? `<button class="btn danger reject" type="button">Rejeitar rascunho</button>` : ""}
         <span class="small say" role="status"></span></div>
-    </form>` : draft?.body ? `<h4>Rascunho</h4><div class="quote">${esc(draft.body)}</div><p class="muted small">Para o mudar ou enviar, abre a conversa no Gmail da loja.</p>` : ""}`;
+    </form>` : draft?.body ? `<h4>Rascunho</h4><div class="quote">${esc(draft.body)}</div>${locked ? "" : `<p class="muted small">Para o mudar ou enviar, abre a conversa no Gmail da loja.</p>`}` : ""}
+    ${locked ? `<p class="todo">Reembolsos e trocas: só o Gonçalo responde a este caso.</p>` : ""}`;
   art.innerHTML = k ? `
-    <div class="bar"><label class="small muted"><input type="checkbox" class="pick"> Selecionar</label><span class="grow"></span><button class="btn close-case">Marcar como resolvido</button></div>
+    ${locked ? "" : `<div class="bar"><label class="small muted"><input type="checkbox" class="pick"> Selecionar</label><span class="grow"></span><button class="btn close-case">Marcar como resolvido</button></div>`}
     <h3>${k.urgent ? `<span class="chip red">Urgente</span> ` : ""}${title}</h3>
     <div class="muted small">${meta}</div>
     <p>${esc(k.summary)}</p><p class="todo"><b>O que fazer:</b> ${esc(k.todo)}</p>${body}` : `
