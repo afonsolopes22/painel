@@ -2,7 +2,7 @@
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-v+5fNLZi+T/MOpalBw+QOx+DOEloRxqRp+xPJ0TfHrM='; connect-src https://oswrflktvgxrnghmvzdy.supabase.co; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-9QKYTxGnqFOSy2/lJLd+e4Y0XRFsF582D/ukrcrtFCA='; connect-src https://oswrflktvgxrnghmvzdy.supabase.co; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
@@ -174,6 +174,13 @@
   @media (min-width: 1600px) { .convo { grid-template-columns: minmax(0, 860px) minmax(280px, 460px); gap: 48px; } }
   @media (max-width: 1100px) { .convo { grid-template-columns: minmax(0, 1fr); gap: 20px; } .convo aside { order: -1; } }
   @media (max-width: 860px) { .msg { margin-right: 0; } .msg.ours, .unused { margin-left: 16px; } }
+  /* contas dos clientes */
+  .owed { margin-bottom: 28px; } .owed > h2 { margin-bottom: 12px; } .month > h2 { margin-bottom: 12px; }
+  .owe { padding: 16px 20px; display: flex; flex-wrap: wrap; gap: 10px 20px; align-items: center; } .owe + .owe, .owed details.past { border-top: 1px solid var(--line); }
+  .owe .grow { flex: 1 1 260px; min-width: 0; } .owe .sum { font-size: 20px; font-weight: 700; letter-spacing: -.01em; }
+  .owe .do { display: flex; flex-wrap: wrap; gap: 8px; } .owe details { flex: 1 1 100%; } .owe summary, .owed .past > summary { cursor: pointer; color: var(--muted); font-size: 13.5px; }
+  .owed .past > summary { padding: 14px 20px; } .owe .quote { margin-top: 10px; } .owe ul { margin: 10px 0 0; padding: 0; list-style: none; }
+  @media (max-width: 700px) { .owe .do { width: 100%; } .owe .do .btn { flex: 1 1 auto; } }
   .sums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-bottom: 16px; }
   .sums div { padding: 16px 20px; color: var(--muted); font-size: 13.5px; }
   .sums span { display: block; }
@@ -498,15 +505,16 @@ async function allRows(build) {
 async function viewHome() {
   const today = new Date(new Date().toLocaleString("en-US", { timeZone: TZ }));
   const since = new Date(Date.now() - 30 * DAY).toISOString().replace("Z", "+00:00");
-  const [queue, { bills }, msgs, problems, control, staff] = await Promise.all([
+  const [queue, { bills }, msgs, problems, control, staff, owed] = await Promise.all([
     loadQueue(),
     billsFor(today.getFullYear(), today.getMonth() + 1),
     allRows(() => sb.from("messages").select("store, thread_id, action, claimed_at").gte("claimed_at", since).order("claimed_at", { ascending: false }).order("message_id")),
     q(sb.from("store_problems").select("store, error")),
     q(sb.from("control").select("scope").eq("paused", 1)),
     q(sb.from("staff").select("email, stores")),
+    q(sb.from("bills").select("client, due_at").eq("status", "open")).catch(() => []),
   ]);
-  const { items, ready, stores } = queue;
+  const { items, ready, stores } = queue, overdue = owed.filter(isLate);
   // Conversas dos últimos 30 dias (sem spam nem avisos): passou para uma pessoa ou não?
   const talks = new Map(), days = new Map();
   for (let i = 13; i >= 0; i--) days.set(dayKey(Date.now() - i * DAY), { ai: 0, person: 0 });
@@ -536,7 +544,8 @@ async function viewHome() {
     ["casos", items.length, "Casos à espera", items.length ? [urgent && plural(urgent, "urgente", "urgentes"), `o mais antigo ${ago(oldest)}`].filter(Boolean).join(", ") : "Nenhum cliente à espera de uma pessoa", urgent ? "red" : "amber"],
     ["casos", ready.length, "Respostas prontas a enviar", stale ? `${stale} com ${OLD_DAYS} dias ou mais` : ready.length ? "Falta aprovar" : "Nada por aprovar", "amber"],
     ["lojas", off.size, "Lojas paradas", off.size ? (pausedAll ? "Está tudo em pausa" : "Em pausa ou sem ligação à Shopify") : "Todas a responder", "red"],
-    ["equipa", noStore, "Funcionários sem loja", noStore ? "Não veem nada até escolheres a loja" : "Todos têm loja", "amber"],
+    overdue.length ? ["faturacao", overdue.length, "Contas em atraso", [...new Set(overdue.map((b) => b.client))].join(", "), "red"]
+      : ["equipa", noStore, "Funcionários sem loja", noStore ? "Não veem nada até escolheres a loja" : "Todos têm loja", "amber"],
   ];
   const top = Math.max(1, ...[...days.values()].map((d) => d.ai + d.person));
   const label = (k, opt) => new Intl.DateTimeFormat("pt-PT", { timeZone: "UTC", ...opt }).format(new Date(k));
@@ -798,7 +807,8 @@ const FIELDS = [
     ["client_email", "Email de faturação do cliente", "Para onde vai a conta do mês (opcional).", { type: "email" }],
     ["billing_plan", "Plano", "", { select: [["fundador", "Fundador"], ["normal", "Standard"], ["pro", "Pro"], ["interno", "Interno (loja nossa, grátis)"]] }],
     ["first_month_discount_pct", "Desconto no primeiro mês (%)", "Ex.: 20 para clientes da Click. Aplica-se aos emails e aos casos nos primeiros 30 dias a partir de \"Faturar a partir de\" (que tem de estar preenchido). Vazio = sem desconto.", { type: "number", min: 0, max: 100 }],
-    ["billing_from", "Faturar a partir de", "Antes deste dia é período de teste e não conta na faturação. Vazio = conta tudo.", { type: "date" }],
+    ["billing_from", "Faturar a partir de", "Antes deste dia é período de teste e não se cobra. Sem data, não sai nenhuma conta.", { type: "date" }],
+    ["billing_cycle", "Quando sai a conta", "Sai sempre às 9h20, com o que ainda não foi cobrado. Usa o mesmo em todas as lojas do cliente, para ele receber uma conta só.", { select: [["mensal", "Todos os meses, ao dia 1"], ["semanal", "Todas as semanas, à segunda-feira"]] }],
   ]],
   ["Resumo da manhã para o dono", [
     ["owner_summary_email", "Email do dono", "Recebe todos os dias às 9h, em inglês, o que foi respondido e o que precisa do OK dele. Vazio = não recebe.", { type: "email", summary: true }],
@@ -1432,14 +1442,64 @@ async function billsFor(y, m) {
   return { stores, bills };
 }
 
+const isLate = (b) => Boolean(b.due_at) && Date.now() >= new Date(b.due_at);
+const dayText = (iso, last, opt = {}) => new Intl.DateTimeFormat("pt-PT", { timeZone: TZ, day: "numeric", month: "long", ...opt }).format(new Date(new Date(iso) - (last ? 1000 : 0)));
+function periodText(b) {
+  const from = dayText(b.period_start), to = dayText(b.period_end, true);
+  return from === to ? to : from.split(" de ")[1] === to.split(" de ")[1] ? `${from.split(" de ")[0]} a ${to}` : `${from} a ${to}`;
+}
+
+// As contas já feitas: o que falta receber, com a mensagem pronta a enviar ao cliente.
+async function owedBox() {
+  const sec = document.createElement("section");
+  sec.className = "owed";
+  const [bills, control] = await Promise.all([q(sb.from("bills").select("*").order("id", { ascending: false }).limit(100)).catch(() => null), q(sb.from("control").select("scope").eq("paused", 1))]);
+  if (!bills) { sec.innerHTML = `<div class="panel empty">Falta atualizar o servidor para ligar as cobranças.</div>`; return sec; }
+  const paused = new Set(control.map((c) => c.scope)), open = bills.filter((b) => b.status === "open"), past = bills.filter((b) => b.status !== "open");
+  const total = open.reduce((t, b) => t + b.total_cents, 0) / 100;
+  const row = (b) => {
+    const lines = JSON.parse(b.lines), off = lines.filter((x) => paused.has(x.store)), late = isLate(b);
+    const [label, tone] = b.status === "paid" ? ["Paga", "teal"] : b.status === "waived" ? ["Não cobrada", ""] : late ? ["Em atraso", "red"] : b.url ? ["À espera do pagamento", "amber"] : ["Sem link", "amber"];
+    const when = b.status === "paid" ? `Paga ${ago(b.closed_at)}${b.closed_by === "Stripe" ? ", com cartão" : ", marcada à mão"}` : b.status === "waived" ? `Fechada ${ago(b.closed_at)}` : b.due_at ? `Prazo: ${dayText(b.due_at, true)}`
+      : b.error ? `O link não foi criado: ${b.error}. O servidor tenta outra vez de 5 em 5 minutos.` : "O link aparece aqui em 1 minuto. Se não aparecer, falta ligar o Stripe ao servidor.";
+    return `<article class="owe" data-bill="${b.id}"><div class="grow"><b>${esc(b.client)}</b> <span class="chip ${tone}">${label}</span>${off.length && b.status === "open" ? ` <span class="chip amber">Lojas em pausa</span>` : ""}
+        <br><span class="muted small">${esc(periodText(b))}. ${esc(when)}</span></div><span class="sum">${eur(b.total_cents / 100)}</span>
+      ${b.status === "open" ? `<div class="do">${b.url ? `<button class="btn primary" data-do="copy">Copiar mensagem</button>` : ""}
+        ${off.length ? `<button class="btn" data-do="resume">Retomar as lojas</button>` : late ? `<button class="btn danger" data-do="pause">Pausar as lojas</button>` : ""}
+        <button class="btn" data-do="paid">Pagou por fora</button><button class="btn danger" data-do="waived">Não cobrar</button></div>` : ""}
+      <details><summary>Ver o detalhe${b.url && b.status === "open" ? " e a mensagem" : ""}</summary><ul>${lines.map((x) => `<li>${esc(x.name)}: ${plural(x.emails, "email", "emails")}, ${plural(x.cases, "caso", "casos")}, <b>${eur(x.total_cents / 100)}</b>${x.discount_cents ? ` <span class="muted small">(já com ${eur(x.discount_cents / 100)} de desconto)</span>` : ""}</li>`).join("")}</ul>
+        ${b.message && b.status === "open" ? `<p class="quote">${esc(b.message)}</p>` : ""}</details></article>`;
+  };
+  sec.innerHTML = `<h2>${open.length ? `Por receber: ${eur(total)}` : "Nada por receber"}</h2><div class="panel">${open.map(row).join("") || `<p class="empty">As contas aparecem aqui ao dia 1 ou à segunda-feira, às 9h20, com a mensagem pronta para enviares ao cliente.</p>`}
+    ${past.length ? `<details class="past"><summary>Contas fechadas (${past.length})</summary>${past.map(row).join("")}</details>` : ""}</div>`;
+  sec.querySelectorAll("[data-do]").forEach((btn) => btn.onclick = async () => {
+    const el = btn.closest(".owe"), b = open.find((x) => x.id === Number(el.dataset.bill)), what = btn.dataset.do, stores = JSON.parse(b.lines).map((x) => x.store), money = eur(b.total_cents / 100);
+    if (what === "copy") {
+      try { await navigator.clipboard.writeText(b.message); btn.textContent = "Copiada"; setTimeout(() => { btn.textContent = "Copiar mensagem"; }, 2000); } catch { el.querySelector("details").open = true; getSelection().selectAllChildren(el.querySelector(".quote")); }
+      return;
+    }
+    const ask = { paid: `Marcar ${money} de ${b.client} como paga? O link deixa de funcionar.`, waived: `Não cobrar ${money} a ${b.client}? Este período fica fechado e não volta a entrar noutra conta.`,
+      pause: `Pausar ${plural(stores.length, "loja", "lojas")} de ${b.client}? Os clientes dele deixam de ter resposta até retomares.` }[what];
+    if (ask && !confirm(ask)) return;
+    btn.disabled = true;
+    try {
+      if (what === "pause" || what === "resume") await q(sb.from("control").upsert(stores.map((scope) => ({ scope, paused: what === "pause" ? 1 : 0, updated_at: nowIso(), by: me }))));
+      else if (!await q(sb.rpc("bill_close", { p_id: b.id, p_how: what }))) alert("Esta conta já tinha sido fechada.");
+      render();
+    } catch (e) { btn.disabled = false; fail(e); }
+  });
+  return sec;
+}
+
 async function viewBilling() {
   const today = new Date(new Date().toLocaleString("en-US", { timeZone: TZ }));
   const wrap = document.createElement("section");
-  wrap.innerHTML = `<div class="bar"><label class="muted" for="month">Mês</label>
+  wrap.className = "month";
+  wrap.innerHTML = `<h2>Contagem do mês</h2><div class="bar"><label class="muted" for="month">Mês</label>
     <input id="month" class="btn" type="month" value="${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}"></div>
     <div class="sums"></div>
-    <div class="panel scroll"><table class="bill"><thead><tr><th>Cliente / loja</th><th class="hide-sm">Plano</th><th class="num">Emails enviados</th><th class="num">Casos</th><th class="num">A cobrar</th></tr></thead><tbody></tbody></table></div>
-    <p class="muted small note">Carrega num cliente para ver as lojas dele. Contam os emails enviados pelo programa e os rascunhos que enviaste do painel ou do Gmail. Rascunhos por enviar não contam. Cada conversa passada para ti conta como um caso por mês. O setup cobra-se à parte. No dia 1 chega por email o mês anterior.</p>`;
+    <div class="panel scroll"><table class="bill"><thead><tr><th>Cliente / loja</th><th class="hide-sm">Plano</th><th class="num">Emails enviados</th><th class="num">Casos</th><th class="num">Valor</th></tr></thead><tbody></tbody></table></div>
+    <p class="muted small note">Carrega num cliente para ver as lojas dele. Contam os emails enviados pelo programa e os rascunhos que enviaste do painel ou do Gmail. Rascunhos por enviar não contam. Cada conversa passada para ti conta como um caso por mês. O setup cobra-se à parte. Uma conta com menos de 5 € não sai: o valor passa para a seguinte.</p>`;
   const tbody = wrap.querySelector("tbody");
   const open = new Set();
   const load = async () => {
@@ -1450,7 +1510,7 @@ async function viewBilling() {
     const sorted = [...groups.entries()].sort(([a], [b]) => a.localeCompare(b, "pt"));
     const total = bills.reduce((t, b) => t + b.amount, 0);
     const sum = (bs, k) => bs.reduce((t, b) => t + b[k], 0);
-    wrap.querySelector(".sums").innerHTML = [["A cobrar este mês", eur(Math.round(total * 100) / 100)], ["Emails enviados", sum(bills, "sent")], ["Casos", sum(bills, "ncases")]]
+    wrap.querySelector(".sums").innerHTML = [["Valor do mês", eur(Math.round(total * 100) / 100)], ["Emails enviados", sum(bills, "sent")], ["Casos", sum(bills, "ncases")]]
       .map(([label, v]) => `<div class="panel">${label}<b>${v}</b></div>`).join("");
     tbody.innerHTML = sorted.map(([client, bs]) => {
       const isOpen = open.has(client);
@@ -1470,8 +1530,10 @@ async function viewBilling() {
     });
   };
   wrap.querySelector("#month").onchange = () => load().catch(fail);
-  await load();
-  return wrap;
+  const [owed] = await Promise.all([owedBox(), load()]);
+  const page = document.createElement("section");
+  page.append(owed, wrap);
+  return page;
 }
 
 start().catch((e) => { app.innerHTML = ""; fail(e); });
