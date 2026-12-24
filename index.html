@@ -672,17 +672,24 @@ const FIELDS = [
     ["first_month_discount_pct", "Desconto no primeiro mês (%)", "Ex.: 20 para clientes da Click. Aplica-se aos emails e aos casos nos primeiros 30 dias a partir de \"Faturar a partir de\" (que tem de estar preenchido). Vazio = sem desconto.", { type: "number", min: 0, max: 100 }],
     ["billing_from", "Faturar a partir de", "Antes deste dia é período de teste e não conta na faturação. Vazio = conta tudo.", { type: "date" }],
   ]],
+  ["Resumo da manhã para o dono", [
+    ["owner_summary_email", "Email do dono", "Recebe todos os dias às 9h, em inglês, o que foi respondido e o que precisa do OK dele. Vazio = não recebe.", { type: "email", summary: true }],
+    ["timezone", "Hora da loja", "As 9h são contadas nesta hora.", { summary: true, select: [["Europe/Lisbon", "Portugal"], ["Europe/London", "Reino Unido, Irlanda"], ["Europe/Paris", "Europa Central (França, Alemanha, Itália, Espanha, Países Baixos, Eslováquia…)"], ["Europe/Helsinki", "Europa de Leste (Finlândia, Grécia, Roménia…)"], ["America/New_York", "EUA, costa leste"], ["America/Los_Angeles", "EUA, costa oeste"], ["Australia/Sydney", "Austrália (Sydney)"]] }],
+  ]],
 ];
 
 async function showForm(store, have, allSecrets) {
   const creating = !store;
   const c = store?.config || { mode: "rascunho", return_days: 30, billing_plan: "fundador", language: "en" };
   const secretDate = (n) => allSecrets.find((x) => x.slug === store?.slug && x.name === n)?.updated_at;
+  // Sem a tabela, o servidor ainda não conhece o resumo: guardar estes campos faria a loja deixar de ser lida.
+  const hasSummary = await q(sb.from("owner_summaries").select("day").limit(1)).then(() => true, () => false);
+  const groups = FIELDS.map(([legend, fields]) => [legend, fields.filter(([, , , o]) => hasSummary || !o.summary)]).filter(([, fields]) => fields.length);
   const wrap = document.createElement("section");
   wrap.innerHTML = `<div class="page"><h1 class="grow">${creating ? "Nova loja" : esc(c.name)}</h1>
     <button class="btn" id="back">Voltar</button></div>
     <form class="panel store-form" novalidate>
-      ${FIELDS.map(([legend, fields]) => `<fieldset><legend>${legend}</legend>${fields.map(([key, label, help, o]) => {
+      ${groups.map(([legend, fields]) => `<fieldset><legend>${legend}</legend>${fields.map(([key, label, help, o]) => {
         if (o.createOnly && !creating) return "";
         const value = key === "slug" ? "" : (c[key] ?? "");
         let input;
@@ -721,7 +728,7 @@ async function showForm(store, have, allSecrets) {
     msg.className = "err";
     const data = Object.fromEntries(new FormData(form));
     const problems = [];
-    for (const [, fields] of FIELDS) for (const [key, label, , o] of fields) {
+    for (const [, fields] of groups) for (const [key, label, , o] of fields) {
       const elx = form.elements.namedItem(key);
       if (elx && !elx.checkValidity()) problems.push(label);
       if (o.secret && creating && !data[key].trim()) problems.push(label);
@@ -732,12 +739,12 @@ async function showForm(store, have, allSecrets) {
     if (problems.length) { msg.textContent = "Falta ou está mal: " + [...new Set(problems)].join(", ") + "."; return; }
     const key = creating ? data.slug : store.slug;
     const config = { ...c };
-    for (const [, fields] of FIELDS) for (const [k, , , o] of fields) if (!o.secret && k !== "slug") config[k] = data[k]?.trim?.() ?? data[k];
+    for (const [, fields] of groups) for (const [k, , , o] of fields) if (!o.secret && k !== "slug") config[k] = data[k]?.trim?.() ?? data[k];
     config.return_days = Number(config.return_days);
     config.email = config.email.toLowerCase();
-    for (const k of ["client_name", "client_email", "return_address", "billing_from", "first_month_discount_pct"]) if (!String(config[k] ?? "").trim()) delete config[k];
+    for (const k of ["client_name", "client_email", "return_address", "billing_from", "first_month_discount_pct", "owner_summary_email"]) if (!String(config[k] ?? "").trim()) delete config[k];
     if (config.first_month_discount_pct !== undefined) config.first_month_discount_pct = Number(config.first_month_discount_pct);
-    if (config.client_email) config.client_email = config.client_email.toLowerCase();
+    for (const k of ["client_email", "owner_summary_email"]) if (config[k]) config[k] = config[k].toLowerCase();
     const button = form.querySelector('[type="submit"]');
     button.disabled = true;
     msg.className = "muted"; msg.textContent = "A guardar…";
