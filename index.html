@@ -2,7 +2,7 @@
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-pKLeLliMCkpkRiepGnF/KQ+6+DMrTZQT3pv162DRAUA='; connect-src https://oswrflktvgxrnghmvzdy.supabase.co; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-x62G7VeqFS5lKZPFgPoHXLdCB8XAN242/A2ryQEBimw='; connect-src https://oswrflktvgxrnghmvzdy.supabase.co; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
@@ -124,8 +124,8 @@
   .pt { border-left: 3px solid var(--teal); padding: 2px 0 2px 14px; margin-top: 12px; }
   .pt b { font-size: 13px; color: var(--muted); font-weight: 600; } .pt p { white-space: pre-line; }
   .h-row { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; justify-content: space-between; margin-bottom: 8px; }
-  .h-row h3 { margin: 0; }
-  .btn.tr { padding: 5px 12px; min-height: 34px; font-size: 13.5px; } .tr-say:empty { display: none; } .tr-say { margin-top: 8px; }
+  .h-row h3 { margin: 0; flex: 1 1 auto; }
+  .btn.tr, .btn.undo { padding: 5px 12px; min-height: 34px; font-size: 13.5px; } .tr-say:empty { display: none; } .tr-say { margin-top: 8px; }
   .refund { border: 0; margin: 0; background: var(--amber-tint); border-radius: var(--r-sm); padding: 12px 14px; display: flex; flex-wrap: wrap; gap: 6px 22px; align-items: center; }
   .refund legend { float: left; font-weight: 600; padding: 0; }
   .refund label { cursor: pointer; }
@@ -165,6 +165,7 @@
   tr.is-open td { background: var(--sunk); border-bottom-color: transparent; }
   .convo { display: grid; grid-template-columns: minmax(0, 700px) minmax(240px, 380px); gap: 32px; align-items: start; }
   .convo ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+  .see-all { margin-top: 10px; } .history { display: block; margin-top: 14px; } .history ol { grid-template-columns: minmax(0, 1fr); } .history .msg { margin-right: 24px; } .history .msg.ours { margin: 0 0 0 24px; } .history .msg header { flex-wrap: wrap; gap: 0 12px; }
   .convo aside { display: grid; gap: 14px; } .convo aside h4 { font-size: 13.5px; color: var(--muted); font-weight: 600; margin-bottom: 2px; }
   .msg { padding: 14px 18px; background: #fff; border: 1px solid var(--line); border-radius: var(--r-sm); margin-right: 44px; }
   .msg.ours { margin: 0 0 0 44px; background: var(--teal-tint); border-color: transparent; } .msg.draft { background: var(--amber-tint); }
@@ -634,6 +635,8 @@ async function viewStores() {
         <div><dt>Shopify</dt><dd>${esc(c.shopify_domain)}</dd></div><div><dt>Plano</dt><dd>${esc(PLAN[c.billing_plan] || c.billing_plan)}</dd></div></dl>
       <div class="job">${jobHtml(job)}</div>`;
     const menu = el.querySelector(".menu");
+    // Abre alinhado à direita do botão; no telemóvel o botão pode estar encostado à esquerda e o menu saía do ecrã.
+    menu.addEventListener("toggle", () => { const box = menu.querySelector("div"); box.style.cssText = ""; if (menu.open && box.getBoundingClientRect().left < 8) box.style.cssText = "right: auto; left: 0"; });
     menu.onclick = (e) => { if (e.target.closest("div")) menu.open = false; };
     menu.addEventListener("focusout", (e) => { if (!menu.contains(e.relatedTarget)) menu.open = false; });
     el.querySelectorAll("[data-mode]").forEach((b) => b.onclick = () => setMode(s, b.dataset.mode));
@@ -965,6 +968,31 @@ async function viewActivity() {
   return wrap;
 }
 
+// Tudo o que a loja mandou nestas conversas, com o texto das respostas escritas à mão no Gmail.
+async function loadSent(store, threads) {
+  const rows = (table, cols) => inChunks(threads, (part) => q(sb.from(table).select(cols).eq("store", store).in("thread_id", part).order("created_at", { ascending: false }).limit(100)));
+  const [out, gmail] = await Promise.all([rows("outgoing", "thread_id, message_id, kind, created_at, body"), rows("gmail_replies", "thread_id, message_id, created_at, body").catch(() => [])]);
+  const texts = new Map(gmail.map((g) => [g.message_id, g.body])), known = new Set(out.map((o) => o.message_id));
+  return [...out.map((o) => ({ at: o.created_at, kind: o.kind, thread: o.thread_id, text: o.body || texts.get(o.message_id) })),
+    ...gmail.filter((g) => !known.has(g.message_id)).map((g) => ({ at: g.created_at, kind: "sent_manual", thread: g.thread_id, text: g.body }))];
+}
+const arrived = (x) => x.received_at || x.claimed_at;
+const emailStep = ({ at, kind, text, other }) => kind === "draft_deleted"
+  ? `<li><details class="unused"><summary>${KIND[kind]}, ${esc(fmtDate(at))}</summary><p>${esc(text || "(texto não guardado)")}</p></details></li>`
+  : `<li class="msg${kind ? " ours" : ""}${["draft", "send_failed"].includes(kind) ? " draft" : ""}"><header><b>${esc(kind ? KIND[kind] || kind : "Cliente")}</b><span>${other ? "Noutra conversa, " : ""}${esc(fmtDate(at))}</span></header><p>${esc(text || (kind ? "O texto está no Gmail da loja." : "(texto não guardado)"))}</p></li>`;
+
+// A troca de emails completa com este cliente, também nas outras conversas que ele abriu com a loja.
+async function fullTalk(store, thread_id, email) {
+  const cols = "thread_id, message_id, customer_text, claimed_at, received_at";
+  const [here, all] = await Promise.all([
+    q(sb.from("messages").select(cols).eq("store", store).eq("thread_id", thread_id).order("claimed_at", { ascending: false }).limit(100)),
+    email ? q(sb.from("messages").select(cols).eq("store", store).eq("customer_email", email).order("claimed_at", { ascending: false }).limit(100)) : [],
+  ]);
+  const got = [...new Map([...here, ...all].map((x) => [x.message_id, x])).values()];
+  const sent = (await loadSent(store, [...new Set([thread_id, ...got.map((x) => x.thread_id)])])).filter((x) => ["sent", "sent_manual"].includes(x.kind));
+  return [...got.map((x) => ({ at: arrived(x), thread: x.thread_id, text: x.customer_text })), ...sent].map((x) => ({ ...x, other: x.thread !== thread_id })).sort((a, b) => a.at.localeCompare(b.at));
+}
+
 async function toggleDetail(tr, m) {
   if (tr.nextElementSibling?.classList.contains("detail")) { tr.nextElementSibling.remove(); tr.classList.remove("is-open"); return; }
   const td = document.createElement("td");
@@ -975,14 +1003,11 @@ async function toggleDetail(tr, m) {
   td.innerHTML = `<p class="muted">A carregar…</p>`;
   try {
     const [got, out] = !m.thread_id ? [[m], []] : await Promise.all([
-      q(sb.from("messages").select("claimed_at, customer_text").eq("store", m.store).eq("thread_id", m.thread_id).order("claimed_at", { ascending: false }).limit(20)),
-      q(sb.from("outgoing").select("kind, created_at, body").eq("store", m.store).eq("thread_id", m.thread_id).order("created_at", { ascending: false }).limit(20)),
+      q(sb.from("messages").select("claimed_at, received_at, customer_text").eq("store", m.store).eq("thread_id", m.thread_id).order("claimed_at", { ascending: false }).limit(20)),
+      loadSent(m.store, [m.thread_id]),
     ]);
-    const steps = [...got.map((x) => ({ at: x.claimed_at, text: x.customer_text })), ...out.map((o) => ({ at: o.created_at, kind: o.kind, text: o.body }))].sort((a, b) => a.at.localeCompare(b.at));
-    const step = ({ at, kind, text }) => kind === "draft_deleted"
-      ? `<li><details class="unused"><summary>${KIND[kind]}, ${esc(fmtDate(at))}</summary><p>${esc(text || "(texto não guardado)")}</p></details></li>`
-      : `<li class="msg${kind ? " ours" : ""}${["draft", "send_failed"].includes(kind) ? " draft" : ""}"><header><b>${esc(kind ? KIND[kind] || kind : "Cliente")}</b><span>${esc(fmtDate(at))}</span></header><p>${esc(text || (kind ? "O texto está no Gmail da loja." : "(texto não guardado)"))}</p></li>`;
-    td.innerHTML = `<div class="convo"><ol>${steps.map(step).join("")}${out.length ? "" : `<li class="muted small">Não saiu nenhuma resposta nesta conversa.</li>`}</ol>
+    const steps = [...got.map((x) => ({ at: arrived(x), text: x.customer_text })), ...out].sort((a, b) => a.at.localeCompare(b.at));
+    td.innerHTML = `<div class="convo"><ol>${steps.map(emailStep).join("")}${out.length ? "" : `<li class="muted small">Não saiu nenhuma resposta nesta conversa.</li>`}</ol>
       <aside>${m.summary ? `<div><h4>Resumo</h4><p>${esc(m.summary)}</p></div>` : ""}<div><h4>Encomenda</h4><p>${esc(m.order_name || "Não identificada")}</p></div></aside></div>`;
   } catch (e) { td.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
 }
@@ -1236,13 +1261,14 @@ function caseCard({ store, thread_id, row, k, msg, draft }, names, canSend, pend
     </dl>
     <div><div class="h-row"><h3>O cliente escreveu <span class="muted small">${esc(fmtDate(msg?.claimed_at || row?.created_at))}</span></h3>${translated ? `<button class="btn tr" type="button">Ver em português</button>` : ""}</div>
       <div class="quote">${msg?.subject ? `<b>${esc(msg.subject)}</b>\n` : ""}${esc(msg?.customer_text || "(texto não guardado, vê no Gmail da loja)")}</div>
+      <button class="btn see-all" type="button" aria-expanded="false" aria-controls="${id}h">Ver a conversa toda</button><div class="convo history" id="${id}h" hidden></div>
       <div class="pt customer-pt" hidden><b>O cliente, em português</b><p></p></div>
       ${translated ? `<p class="small tr-say" role="status"></p>` : ""}</div></div>
     ${can && msg ? `<form class="reply">
       ${claude ? `<div class="tell"><h3><label for="${id}t">Diz ao Claude o que responder</label></h3>
         <div class="ask"><textarea id="${id}t" rows="2" maxlength="1500" placeholder="Em português. Ex.: a encomenda foi extraviada, reenviamos"></textarea><button class="btn write" type="button">Escrever</button></div>
         <p class="small wrote muted" role="status">Ele escreve o email na língua do cliente. Nada sai sem tu aprovares.</p></div>` : ""}
-      <div><div class="h-row"><h3><label for="${id}">A tua resposta</label></h3>${translated ? `<button class="btn tr" type="button">Ver em português</button>` : ""}</div>
+      <div><div class="h-row"><h3><label for="${id}">A tua resposta</label></h3><button class="btn undo" type="button" hidden>Voltar ao original</button>${translated ? `<button class="btn tr" type="button">Ver em português</button>` : ""}</div>
       <textarea class="answer" id="${id}" placeholder="Não há rascunho. Escreve aqui a resposta.">${esc(draft?.body || "")}</textarea>
         <div class="pt reply-pt" hidden><b>O que diz, em português</b><p></p></div>
         ${translated ? `<p class="small tr-say" role="status"></p>` : ""}</div>
@@ -1256,6 +1282,17 @@ function caseCard({ store, thread_id, row, k, msg, draft }, names, canSend, pend
     </form>` : draft?.body ? `<div><h3>Rascunho</h3><div class="quote mine">${esc(draft.body)}</div><div class="pt reply-pt" hidden><b>O que diz, em português</b><p></p></div>${locked ? "" : `<p class="muted small note">Para o mudar ou enviar, abre a conversa no Gmail da loja.</p>`}</div>` : ""}
     ${locked ? `<p class="todo">Reembolsos e trocas: só o Gonçalo responde a este caso.</p>` : ""}`;
   if (owner) art.querySelector(".facts").after(ownerBox(art, { store, thread_id, k, msg }, owner));
+  const seeAll = art.querySelector(".see-all"), history = art.querySelector(".history");
+  seeAll.onclick = async () => {
+    const open = history.hidden;
+    history.hidden = !open; seeAll.setAttribute("aria-expanded", open); seeAll.textContent = open ? "Esconder a conversa" : "Ver a conversa toda";
+    if (!open) return;
+    history.innerHTML = `<p class="muted small">A carregar…</p>`;
+    try {
+      const steps = await fullTalk(store, thread_id, msg?.customer_email || k?.customer_email);
+      history.innerHTML = `<ol>${steps.map(emailStep).join("")}<li class="muted small">${steps.length < 2 ? "Não há mais nenhum email deste cliente desde que a loja está ligada." : "Só aparece o que chegou desde que a loja está ligada."} O que for mais antigo está no Gmail da loja.</li></ol>`;
+    } catch (e) { history.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+  };
   // Ver em português: só para ler. O que se envia é sempre o texto da caixa.
   const box = art.querySelector("textarea.answer"), current = () => (box ? box.value : draft?.body || "").trim();
   const customerPt = art.querySelector(".customer-pt"), replyPt = art.querySelector(".reply-pt");
@@ -1306,7 +1343,22 @@ function caseCard({ store, thread_id, row, k, msg, draft }, names, canSend, pend
   let working = false, writing = false, asked = Boolean(decision.full_refund);
   if (art.dataset.owner) refund.querySelector('[value="owner_agreed"]').checked = true; // o dono já respondeu na área dele
   const pt = replyPt, tellBox = form.querySelector(".tell textarea"), write = form.querySelector(".write"), wrote = form.querySelector(".wrote");
+  // Voltar ao rascunho de antes das mudanças. Se foi sem querer, o mesmo botão traz de volta o que estava escrito.
+  const undo = form.querySelector(".undo");
+  let original = draft?.body || "", kept = null;
+  const atOriginal = () => text.value.trim() === original.trim();
+  const refreshUndo = () => {
+    undo.hidden = !original.trim() || (atOriginal() && !kept); undo.disabled = working || writing;
+    undo.textContent = atOriginal() && kept ? "Voltar ao que escrevi" : "Voltar ao original";
+  };
+  const askRefundAgain = () => refund.querySelectorAll("input").forEach((i) => { i.checked = Boolean(art.dataset.owner) && i.value === "owner_agreed"; });
+  undo.onclick = () => {
+    if (atOriginal()) { text.value = kept.text; asked = kept.asked; kept = null; }
+    else { kept = { text: text.value, asked }; text.value = original; asked = Boolean(decision.full_refund); }
+    askRefundAgain(); refreshTr(); refresh();
+  };
   const refresh = () => {
+    refreshUndo();
     refund.hidden = !asked && !talksAboutRefund(text.value);
     refund.disabled = working;
     if (write) { write.disabled = tellBox.disabled = working || writing; write.textContent = writing ? "A escrever…" : "Escrever"; }
@@ -1330,7 +1382,7 @@ function caseCard({ store, thread_id, row, k, msg, draft }, names, canSend, pend
         art.dispatchEvent(new Event("sent"));
         return;
       }
-      if (d.status === "rejected") { working = false; art.dataset.dropped = "1"; text.value = ""; pt.hidden = true; replyPtOf = null; refreshTr(); text.placeholder = k ? "Rascunho apagado. Escreve outra resposta ou marca o caso como resolvido." : "Rascunho apagado. Podes escrever outra resposta; se não, isto sai da lista."; reject?.remove(); tell(d.result, "ok"); refresh(); return; }
+      if (d.status === "rejected") { working = false; art.dataset.dropped = "1"; text.value = original = ""; kept = null; pt.hidden = true; replyPtOf = null; refreshTr(); text.placeholder = k ? "Rascunho apagado. Escreve outra resposta ou marca o caso como resolvido." : "Rascunho apagado. Podes escrever outra resposta; se não, isto sai da lista."; reject?.remove(); tell(d.result, "ok"); refresh(); return; }
       if (d.status === "failed") { working = false; if (d.result === REFUND_QUESTION) asked = true; tell(d.result, "err"); refresh(); return; }
       if (Date.now() - started > 5 * 60000) { tell("O servidor não está a responder. O pedido fica guardado e segue quando ele voltar: não carregues outra vez.", "err"); return; }
     }
@@ -1353,8 +1405,9 @@ function caseCard({ store, thread_id, row, k, msg, draft }, names, canSend, pend
   refund.onchange = refresh;
   const say2 = (t, cls = "muted") => { wrote.className = "small wrote " + cls; wrote.textContent = t; };
   const showWritten = (w) => {
-    text.value = w.reply_text; asked = Boolean(w.full_refund || decision.full_refund);
-    refund.querySelectorAll("input").forEach((i) => { i.checked = Boolean(art.dataset.owner) && i.value === "owner_agreed"; });
+    text.value = w.reply_text; asked = Boolean(w.full_refund || decision.full_refund); kept = null;
+    if (!original.trim()) original = w.reply_text;
+    askRefundAgain();
     showReplyPt(w.translation, w.reply_text); refreshTr();
     if (w.note) say2(`Atenção: ${w.note}`, "todo"); else say2("Escrito. Confirma a tradução e envia, ou diz o que mudar.", "ok");
   };
