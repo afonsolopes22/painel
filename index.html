@@ -2,7 +2,7 @@
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-9QKYTxGnqFOSy2/lJLd+e4Y0XRFsF582D/ukrcrtFCA='; connect-src https://oswrflktvgxrnghmvzdy.supabase.co; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-pKLeLliMCkpkRiepGnF/KQ+6+DMrTZQT3pv162DRAUA='; connect-src https://oswrflktvgxrnghmvzdy.supabase.co; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
@@ -181,6 +181,10 @@
   .owe .do { display: flex; flex-wrap: wrap; gap: 8px; } .owe details { flex: 1 1 100%; } .owe summary, .owed .past > summary { cursor: pointer; color: var(--muted); font-size: 13.5px; }
   .owed .past > summary { padding: 14px 20px; } .owe .quote { margin-top: 10px; } .owe ul { margin: 10px 0 0; padding: 0; list-style: none; }
   @media (max-width: 700px) { .owe .do { width: 100%; } .owe .do .btn { flex: 1 1 auto; } }
+  .profit { margin-top: 28px; } .profit > h2 { margin-bottom: 12px; } .profit td:last-child { width: 48px; padding-left: 0; } .profit td.num { white-space: nowrap; }
+  .profit .link { background: none; border: 0; padding: 8px 0; font: inherit; font-size: 13.5px; color: var(--muted); text-decoration: underline; cursor: pointer; } .profit .link:hover { color: var(--red); }
+  .profit tr.total td { font-size: 17px; } .profit .loss { color: var(--red); } .profit form { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; padding: 16px 20px; border-top: 1px solid var(--line); }
+  .profit form label { display: grid; gap: 5px; font-size: 13.5px; color: var(--muted); } .profit form label:first-child { flex: 1 1 200px; } .profit form input, .profit form select { width: 100%; height: 42px; color: var(--ink); } .month .sums.four { margin-bottom: 16px; } .month td.num { white-space: nowrap; }
   .sums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-bottom: 16px; }
   .sums div { padding: 16px 20px; color: var(--muted); font-size: 13.5px; }
   .sums span { display: block; }
@@ -1491,13 +1495,56 @@ async function owedBox() {
   return sec;
 }
 
+// O lucro do mês escolhido. `usage` é o valor do uso já calculado na contagem do mês.
+async function profitBox(y, m, usage, reload) {
+  const [start, end] = lisbonMonthUtc(y, m), month = `${y}-${String(m).padStart(2, "0")}`;
+  const sec = document.createElement("section");
+  sec.className = "profit";
+  let money, costs;
+  try {
+    [money, costs] = await Promise.all([q(sb.rpc("month_money", { p_start: start, p_end: end })), q(sb.from("expenses").select("*").lte("from_month", month).order("id"))]);
+  } catch { sec.innerHTML = `<h2>Lucro do mês</h2><div class="panel empty">Falta atualizar o servidor para calcular o lucro.</div>`; return sec; }
+  costs = costs.filter((c) => !c.to_month || c.to_month >= month);
+  const l = money.ledger, usd = Number(money.api_usd), api = Math.round(usd / Number(money.usd_per_eur) * 100);
+  const rows = [
+    ["Uso dos clientes", Math.round(usage * 100), "Emails e casos deste mês, mesmo os que ainda não pagaram"],
+    ["Setups pagos", l.setup || 0, "Pelo Stripe"],
+    ["Contas que decidiste não cobrar", -money.waived, "", true], ["Reembolsos", l.reembolso || 0, "Pelo Stripe", true],
+    ["API do Claude, emails dos clientes", -api, `${usd.toFixed(2).replace(".", ",")} USD`],
+    ["API do Claude, testes das atualizações", l.testes || 0, "", true],
+    ["Taxas do Stripe", l.taxa || 0, money.sync?.error ? "Podem faltar taxas, vê o aviso em baixo" : ""],
+    ...costs.map((c) => [c.name, -c.amount_cents, c.from_month === c.to_month ? "Só este mês" : c.to_month ? `Até ${c.to_month.split("-").reverse().join("/")}` : "Todos os meses", false, c]),
+  ].filter(([, v, , hide]) => v || !hide);
+  const total = rows.reduce((t, [, v]) => t + v, 0), show = (v) => `${v < 0 ? "−" : ""}${eur(Math.abs(v) / 100)}`;
+  sec.dataset.total = show(total);
+  sec.innerHTML = `<h2>Lucro do mês</h2><div class="panel"><table><tbody>${rows.map(([name, v, note, , c]) => `<tr><td>${esc(name)}${note ? `<br><span class="muted small">${esc(note)}</span>` : ""}</td><td class="num">${show(v)}</td>
+      <td>${c ? `<button class="link" data-cost="${c.id}" aria-label="Tirar ${esc(c.name)}">Tirar</button>` : ""}</td></tr>`).join("")}
+      <tr class="total"><td><b>Lucro, antes de impostos</b></td><td class="num"><b${total < 0 ? ` class="loss"` : ""}>${show(total)}</b></td><td></td></tr></tbody></table>
+    <form><label>Outro custo<input class="input" name="name" required maxlength="60" placeholder="Servidor, domínio, cartão…"></label><label>Valor em €<input class="input" name="amount" required inputmode="decimal" placeholder="4,99" size="7"></label>
+      <label>Quando<select class="input" name="when"><option value="">Todos os meses</option><option value="once">Só este mês</option></select></label><button class="btn">Juntar</button></form></div>
+    <p class="muted small note">${money.sync?.error ? `<b>O Stripe não deixou ler tudo.</b> Se as taxas estiverem a zero, a chave do servidor precisa da permissão Balance: Read. ` : !money.sync ? "Os pagamentos do Stripe aparecem até uma hora depois de ligares o Stripe ao servidor. " : ""}${l.fora ? `Entraram ${eur(l.fora / 100)} por links fora do negócio, que não contam aqui. ` : ""}Os dólares são passados a euros por alto. O que gastaste na API fora do servidor não aparece: junta-o como custo.</p>`;
+  sec.querySelector("form").onsubmit = async (e) => {
+    e.preventDefault();
+    const f = e.target, cents = Math.round(Number(f.amount.value.trim().replace(/[€\s]/g, "").replace(",", ".")) * 100);
+    if (!(cents > 0)) { f.amount.setCustomValidity("Escreve um valor em euros, por exemplo 4,99"); f.amount.reportValidity(); f.amount.oninput = () => f.amount.setCustomValidity(""); return; }
+    try { await q(sb.from("expenses").insert({ name: f.elements.name.value.trim(), amount_cents: cents, from_month: month, to_month: f.when.value ? month : null })); reload(); } catch (err) { fail(err); }
+  };
+  sec.querySelectorAll("[data-cost]").forEach((b) => b.onclick = async () => {
+    const c = costs.find((x) => x.id === Number(b.dataset.cost)), past = c.from_month < month;
+    if (!confirm(past ? `Tirar "${c.name}" a partir deste mês? Os meses anteriores ficam como estão.` : `Apagar "${c.name}"?`)) return;
+    const before = new Date(Date.UTC(y, m - 2, 1)).toISOString().slice(0, 7);
+    try { await q(past ? sb.from("expenses").update({ to_month: before }).eq("id", c.id) : sb.from("expenses").delete().eq("id", c.id)); reload(); } catch (err) { fail(err); }
+  });
+  return sec;
+}
+
 async function viewBilling() {
   const today = new Date(new Date().toLocaleString("en-US", { timeZone: TZ }));
   const wrap = document.createElement("section");
   wrap.className = "month";
   wrap.innerHTML = `<h2>Contagem do mês</h2><div class="bar"><label class="muted" for="month">Mês</label>
     <input id="month" class="btn" type="month" value="${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}"></div>
-    <div class="sums"></div>
+    <div class="sums four"></div>
     <div class="panel scroll"><table class="bill"><thead><tr><th>Cliente / loja</th><th class="hide-sm">Plano</th><th class="num">Emails enviados</th><th class="num">Casos</th><th class="num">Valor</th></tr></thead><tbody></tbody></table></div>
     <p class="muted small note">Carrega num cliente para ver as lojas dele. Contam os emails enviados pelo programa e os rascunhos que enviaste do painel ou do Gmail. Rascunhos por enviar não contam. Cada conversa passada para ti conta como um caso por mês. O setup cobra-se à parte. Uma conta com menos de 5 € não sai: o valor passa para a seguinte.</p>`;
   const tbody = wrap.querySelector("tbody");
@@ -1505,13 +1552,16 @@ async function viewBilling() {
   const load = async () => {
     const [y, m] = wrap.querySelector("#month").value.split("-").map(Number);
     const { stores, bills } = await billsFor(y, m);
+    const box = await profitBox(y, m, bills.reduce((t, b) => t + b.amount, 0), () => load().catch(fail));
+    wrap.querySelector(".profit")?.remove();
+    wrap.append(box);
     const groups = new Map();
     for (const b of bills) groups.set(b.client, [...(groups.get(b.client) || []), b]);
     const sorted = [...groups.entries()].sort(([a], [b]) => a.localeCompare(b, "pt"));
     const total = bills.reduce((t, b) => t + b.amount, 0);
     const sum = (bs, k) => bs.reduce((t, b) => t + b[k], 0);
-    wrap.querySelector(".sums").innerHTML = [["Valor do mês", eur(Math.round(total * 100) / 100)], ["Emails enviados", sum(bills, "sent")], ["Casos", sum(bills, "ncases")]]
-      .map(([label, v]) => `<div class="panel">${label}<b>${v}</b></div>`).join("");
+    wrap.querySelector(".sums").innerHTML = [["Valor do mês", eur(Math.round(total * 100) / 100)], ["Emails enviados", sum(bills, "sent")], ["Casos", sum(bills, "ncases")], ["Lucro, antes de impostos", box.dataset.total || "–", "lead"]]
+      .map(([label, v, tone = ""]) => `<div class="panel ${tone}">${label}<b>${v}</b></div>`).join("");
     tbody.innerHTML = sorted.map(([client, bs]) => {
       const isOpen = open.has(client);
       return `<tr class="click client" data-client="${esc(client)}" aria-expanded="${isOpen}">
