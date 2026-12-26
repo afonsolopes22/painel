@@ -2,7 +2,7 @@
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-K6HZqQD4W/0r+yCq3/MfFjZvi91OjIt/y+Hg3oOrszk='; connect-src https://oswrflktvgxrnghmvzdy.supabase.co; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-p8X554w/owX1ysCsJemrOxFaKI+yY5Hu53E9xFvbtu0='; connect-src https://oswrflktvgxrnghmvzdy.supabase.co; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
@@ -395,8 +395,14 @@ async function start() {
     return;
   }
   const { data: { session } } = await sb.auth.getSession();
-  const badLink = /error_code=/.test(location.hash);
-  if (badLink) history.replaceState(null, "", location.pathname);
+  // O link do email traz uma chave que só serve uma vez, depois do # (assim não fica nos registos de nenhum servidor).
+  const key = new URLSearchParams(location.hash.slice(1)).get("login");
+  let badLink = /error_code=/.test(location.hash);
+  if (badLink || key) history.replaceState(null, "", location.pathname);
+  if (key && !session) {
+    if (!(await sb.auth.verifyOtp({ token_hash: key, type: "email" })).error) return; // o SIGNED_IN volta a chamar start()
+    badLink = true;
+  }
   if (!session) return showLogin(badLink ? "Esse link já foi usado ou passou do prazo. Pede outro aqui." : "");
   me = session.user.email;
   role = await q(sb.rpc("my_role"));
