@@ -2,7 +2,7 @@
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-zsnNsQsJ9q4Uw2DREJfbK7ulX9pvIashaojWzAzY1g8='; connect-src https://oswrflktvgxrnghmvzdy.supabase.co; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-m13zDzDp0KdPwBM++qCCJ4eLmoqhV5Ji1S55Y2/Dpf4='; connect-src https://oswrflktvgxrnghmvzdy.supabase.co; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
@@ -1268,8 +1268,8 @@ function ownerBox(art, { store, thread_id, k, msg }, owner) {
     const who = owner.names.join(" e ") || "O dono", what = [f.amount, f.order_name].filter(Boolean).join(", ");
     const [label, tone, text] = f.status === "approved" ? ["Dono aprovou", "teal", `${f.decided_by} aprovou ${what}, ${fmtDate(f.decided_at)}. Já podes responder e reembolsar na Shopify.`]
       : f.status === "declined" ? ["Dono recusou", "red", `${f.decided_by} recusou ${what}, ${fmtDate(f.decided_at)}. Não confirmes o reembolso.`]
-      : ["À espera do dono", "amber", `Pedido a ${who}: ${what}, ${ago(f.requested_at)}. Recebes um email quando responder.`];
-    box.innerHTML = `<h3>Reembolso</h3><p><span class="chip ${tone}">${label}</span> ${esc(text)}</p>${f.decision_note ? `<p class="muted">Nota do dono: ${esc(f.decision_note)}</p>` : ""}${f.status === "pending" ? `<button class="btn" type="button">Cancelar pedido</button>` : ""}`;
+      : ["À espera do dono", "amber", `Perguntaste a ${who}: ${what}, ${ago(f.requested_at)}. Recebes um email quando responder.`];
+    box.innerHTML = `<h3>Reembolso</h3><p><span class="chip ${tone}">${label}</span> ${esc(text)}</p>${f.decision_note ? `<p class="muted">Nota do dono: ${esc(f.decision_note)}</p>` : ""}${f.status === "pending" ? `<button class="btn" type="button">Cancelar a pergunta</button>` : ""}`;
     if (f.status === "approved") art.dataset.owner = "ok";
     box.querySelector("button")?.addEventListener("click", async (ev) => {
       ev.currentTarget.disabled = true;
@@ -1277,14 +1277,14 @@ function ownerBox(art, { store, thread_id, k, msg }, owner) {
     });
   };
   const showAsk = () => {
-    box.innerHTML = `<button class="btn" type="button">Pedir OK do reembolso ao dono</button>`;
+    box.innerHTML = `<button class="btn" type="button">Perguntar ao dono da loja se posso reembolsar</button><p class="muted small">Ele recebe um email e responde sim ou não na área dele. O cliente não recebe nada.</p>`;
     box.querySelector("button").onclick = () => {
       if (!owner.names.length) { box.insertAdjacentHTML("beforeend", `<p class="err small">O dono desta loja ainda não tem acesso. Cria-o primeiro em Clientes.</p>`); box.querySelector("button").disabled = true; return; }
-      box.innerHTML = `<form><h3>Pedir OK a ${esc(owner.names.join(" e "))}</h3>
+      box.innerHTML = `<form><h3>Perguntar a ${esc(owner.names.join(" e "))} se posso reembolsar</h3>
         <label>Valor a reembolsar<input class="input" name="amount" required maxlength="40" placeholder="49,90 €" value="${esc(k?.order_total || "")}"></label>
         <label>Motivo<select class="input" name="reason">${[...new Set([REASONS[k?.category] || "Damaged item", ...Object.values(REASONS), "Changed their mind"])].map((x) => `<option>${x}</option>`).join("")}</select></label>
         <label>Explicação para o dono, em inglês (opcional)<textarea class="input" name="note" rows="3" maxlength="600" placeholder="She sent two photos, the glass is broken."></textarea></label>
-        <div class="bar"><button class="btn primary" type="submit">Enviar pedido</button><button class="btn" type="button">Voltar</button></div><p class="err small" role="alert"></p></form>`;
+        <div class="bar"><button class="btn primary" type="submit">Enviar pergunta ao dono</button><button class="btn" type="button">Voltar</button></div><p class="err small" role="alert"></p></form>`;
       const form = box.querySelector("form");
       form.querySelector('[type="button"]').onclick = showAsk;
       form.onsubmit = async (ev) => {
