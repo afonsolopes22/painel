@@ -2,7 +2,7 @@
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-lZf92qcK4g5Fma7Ld/Y/x5BuY45mjy34tLACTBkz3lo='; connect-src https://oswrflktvgxrnghmvzdy.supabase.co; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-FbvDoFtb8cxLyiQLFsEiRplk5eO03VX9kBRxcbn4hFA='; connect-src https://oswrflktvgxrnghmvzdy.supabase.co; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
@@ -428,32 +428,44 @@ const loginError = (m) => {
   return /rate limit/i.test(m) ? "Já foram enviados demasiados emails. Espera uma hora e tenta outra vez." : `Não foi possível enviar: ${m}`;
 };
 
+// O email que está à espera do código, durante a hora em que o código serve. "" esquece-o.
+function waitingCode(email) {
+  try {
+    if (email === "") localStorage.removeItem("mh-code");
+    else if (email) localStorage.setItem("mh-code", JSON.stringify({ email, at: Date.now() }));
+    const saved = JSON.parse(localStorage.getItem("mh-code") || "null");
+    return saved && Date.now() - saved.at < 36e5 ? saved.email : "";
+  } catch { return email || ""; } // sem armazenamento, só não sobrevive a recarregar a página
+}
+
 function showLogin(msg = "") {
   document.getElementById("top").hidden = true;
   app.innerHTML = `<div class="panel login">
     <h1>Entrar no Meridian Helm</h1>
-    <p class="muted">Recebes um ${INSTALLED ? "código" : "link"} por email. Não há password.</p>
+    <p class="muted">Recebes um email para entrar. Não há password.</p>
     <form id="login">
       <label for="email">O teu email</label>
       <input id="email" type="email" required autocomplete="email" placeholder="nome@exemplo.com">
-      <button class="btn primary" type="submit">${INSTALLED ? "Enviar código" : "Enviar link de entrada"}</button>
+      <button class="btn primary" type="submit">Enviar email</button>
       <p id="login-msg" role="status">${msg}</p>
     </form>
-    ${INSTALLED ? `<form id="code" hidden><label for="otp">Código que veio no email</label>
-      <p class="muted small">Escreve só os números. Não carregues no link do email: gasta o código.</p>
+    <form id="code" hidden><label for="otp">Código que veio no email</label>
+      <p class="muted small">${INSTALLED ? "Escreve só os números. Não carregues no botão do email: gasta o código." : "Escreve aqui o código, ou carrega no botão do email. Só serve um dos dois."}</p>
       <input id="otp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="12" required>
-      <button class="btn primary" type="submit">Entrar</button><p id="code-msg" class="err" role="status"></p></form>` : ""}</div>`;
-  // A app instalada no iPhone não partilha a entrada com o Safari, onde o link do email abre. E carregar sem largar
-  // no link, para o copiar, já o gasta (o iPhone pré-visualiza a página). Por isso, na app entra-se com o código.
+      <button class="btn primary" type="submit">Entrar</button><p id="code-msg" class="err" role="status"></p></form></div>`;
+  // O código tem de se poder escrever em qualquer sítio: o email pode abrir noutro browser ou noutro aparelho, e a app
+  // instalada no iPhone não partilha a entrada com o Safari. Carregar sem largar no botão do email já o gasta.
   const code = document.getElementById("code");
-  let sentTo = "";
-  if (code) code.onsubmit = async (ev) => {
+  // Ir ver o email pode fazer o telemóvel recarregar a página: o sítio do código tem de lá estar no regresso.
+  let sentTo = waitingCode();
+  if (sentTo) { document.getElementById("email").value = sentTo; code.hidden = false; }
+  code.onsubmit = async (ev) => {
     ev.preventDefault();
     const out = document.getElementById("code-msg"), token = document.getElementById("otp").value.replace(/\D/g, "");
     if (token.length < 6) { out.textContent = "O código tem pelo menos 6 números."; return; }
     out.textContent = "";
     const { error } = await sb.auth.verifyOtp({ email: sentTo, token, type: "email" });
-    if (error) out.textContent = "Código errado, já usado ou fora do prazo. Confirma os números ou pede outro.";
+    if (error) out.textContent = "Código errado, já usado ou fora do prazo. Confirma os números, ou pede outro email em cima.";
   };
   document.getElementById("login").onsubmit = async (ev) => {
     ev.preventDefault();
@@ -461,8 +473,9 @@ function showLogin(msg = "") {
     const out = document.getElementById("login-msg");
     const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.href.split("#")[0] } });
     out.className = error ? "err" : "ok";
-    out.textContent = error ? loginError(error.message) : code ? `Email enviado para ${email}.` : `Link enviado para ${email}. Abre-o neste mesmo browser.`;
-    if (code && !error) { sentTo = email; code.hidden = false; document.getElementById("otp").focus(); }
+    out.textContent = error ? loginError(error.message) : `Email enviado para ${email}. Pode demorar um minuto.`;
+    // "Já foi enviado há pouco": esse email também traz um código, e tem de haver onde o escrever.
+    if (!error || /after \d+ seconds/.test(error.message)) { sentTo = email; waitingCode(email); code.hidden = false; document.getElementById("otp").focus(); }
   };
 }
 async function logout() { me = null; await sb.auth.signOut(); showLogin(); }
@@ -472,6 +485,7 @@ document.querySelectorAll("nav button").forEach((b) => b.onclick = () => {
   render();
 });
 sb?.auth.onAuthStateChange((event) => {
+  if (event === "SIGNED_IN") waitingCode("");
   if (event === "SIGNED_IN" && !me) start();
   // A sessão acabou noutro separador: pede-se a entrada em vez de mostrar erros de permissão.
   if (event === "SIGNED_OUT" && me) { me = null; setTimeout(() => showLogin("A tua sessão acabou. Entra outra vez.")); }
