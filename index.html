@@ -2,7 +2,7 @@
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-212wKfPwo5woAq48OKQ5P6TF++F2+Da4Z0fbZlihTF8='; connect-src https://oswrflktvgxrnghmvzdy.supabase.co; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-K6HZqQD4W/0r+yCq3/MfFjZvi91OjIt/y+Hg3oOrszk='; connect-src https://oswrflktvgxrnghmvzdy.supabase.co; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
@@ -809,24 +809,28 @@ async function setPaused(scope, paused) {
 }
 
 // ------------------------------------------------------------------ formulário de loja
-// O servidor só aceita estes. O de saída tem o mesmo nome, com smtp em vez de imap.
-const MAIL_HOSTS = [
-  ["imap.gmail.com", "Gmail ou Google Workspace"],
-  ["imappro.zoho.eu", "Zoho Mail, conta europeia (mail.zoho.eu)"],
-  ["imappro.zoho.com", "Zoho Mail, conta internacional (mail.zoho.com)"],
-  ["imappro.zoho.in", "Zoho Mail, conta da Índia (mail.zoho.in)"],
-  ["imappro.zoho.com.au", "Zoho Mail, conta da Austrália (mail.zoho.com.au)"],
+// O servidor só aceita estes: [entrada, saída, nome, onde se cria a palavra-passe].
+const ZOHO_PASS = "Zoho: accounts.zoho.eu (ou .com), Security, App Passwords. O IMAP tem de estar ligado em Settings, Mail Accounts. Só dá em planos pagos.";
+const MAIL = [
+  ["imap.gmail.com", "smtp.gmail.com", "Gmail ou Google Workspace", "Gmail: 16 letras, criada em myaccount.google.com/apppasswords na conta da loja. Não é a password normal."],
+  ["imappro.zoho.eu", "smtppro.zoho.eu", "Zoho Mail, conta europeia (mail.zoho.eu)", ZOHO_PASS],
+  ["imappro.zoho.com", "smtppro.zoho.com", "Zoho Mail, conta internacional (mail.zoho.com)", ZOHO_PASS],
+  ["imappro.zoho.in", "smtppro.zoho.in", "Zoho Mail, conta da Índia (mail.zoho.in)", ZOHO_PASS],
+  ["imappro.zoho.com.au", "smtppro.zoho.com.au", "Zoho Mail, conta da Austrália (mail.zoho.com.au)", ZOHO_PASS],
+  ["imap.hostinger.com", "smtp.hostinger.com", "Hostinger Email", "Hostinger: hPanel, Emails, o domínio, Mailboxes, App passwords."],
+  ["imap.secureserver.net", "smtpout.secureserver.net", "GoDaddy Professional Email", "GoDaddy: a password da própria caixa de email, não a da conta GoDaddy. Se o dono a mudar, é preciso pôr a nova aqui."],
 ];
+
 const FIELDS = [
   ["Loja", [
     ["name", "Nome da loja", "Como aparece aos clientes.", { required: true }],
     ["slug", "Nome curto", "Só letras minúsculas, números e traços. Não se pode mudar depois.", { required: true, pattern: "[a-z0-9\\-]+", createOnly: true }],
     ["email", "Email de suporte da loja", "Onde chegam os emails dos clientes. Tem de ser uma caixa própria, não um alias nem um grupo.", { required: true, type: "email" }],
-    ["imap_host", "Onde está esse email", "No Zoho, vê o endereço no browser do dono com o email aberto: mail.zoho.eu ou mail.zoho.com. Tem de ser um plano pago.", { select: MAIL_HOSTS }],
+    ["imap_host", "Onde está esse email", "Pergunta ao dono onde lê o email, não onde comprou o domínio. Se lê no Outlook (Microsoft 365), ainda não dá.", { select: MAIL.map(([host, , label]) => [host, label]) }],
     ["shopify_domain", "Endereço Shopify", "Acaba em .myshopify.com (Shopify → Definições → Domínios). O domínio próprio não serve.", { required: true, pattern: "[a-z0-9][a-z0-9\\-]*\\.myshopify\\.com", placeholder: "loja.myshopify.com" }],
   ]],
   ["Passwords", [
-    ["email_pass", "Palavra-passe de app do email", "Não é a password normal. Gmail: 16 letras, em myaccount.google.com/apppasswords. Zoho: em accounts.zoho.eu (ou .com), Security, App Passwords.", { secret: true }],
+    ["email_pass", "Palavra-passe do email", "", { secret: true }],
     ["shopify_client_id", "Client ID da app Shopify", "No Dev Dashboard do dono: Apps → a app criada para nós → Settings → Credentials.", { secret: true }],
     ["shopify_client_secret", "Client secret da app Shopify", "Ao lado do Client ID.", { secret: true }],
   ]],
@@ -875,7 +879,7 @@ async function showForm(store, have, allSecrets) {
           const when = secretDate(key);
           input = `<input id="f-${key}" name="${key}" type="password" autocomplete="off" placeholder="${when ? "Guardada em " + esc(fmtDate(when)) + ". Deixa vazio para manter." : "Ainda não definida"}">`;
         } else input = `<input id="f-${key}" name="${key}" type="${o.type || "text"}" value="${esc(value)}"${o.required ? " required" : ""}${o.pattern ? ` pattern="${o.pattern}"` : ""}${o.min !== undefined ? ` min="${o.min}"` : ""}${o.list ? ` list="${o.list}"` : ""} placeholder="${esc(o.placeholder || " ")}">`;
-        return `<div class="field${o.textarea ? " wide" : ""}"><label for="f-${key}">${label}</label>${input}${help ? `<span class="help">${help}</span>` : ""}</div>`;
+        return `<div class="field${o.textarea ? " wide" : ""}"><label for="f-${key}">${label}</label>${input}${help || key === "email_pass" ? `<span class="help" id="h-${key}">${help}</span>` : ""}</div>`;
       }).join("")}</fieldset>`).join("")}
       <datalist id="clients">${[...new Set((window._clients || []).filter(Boolean))].map((n) => `<option value="${esc(n)}">`).join("")}</datalist>
       <datalist id="langs"><option value="en"><option value="fi"><option value="pt-PT"><option value="de"><option value="cs"><option value="sk"><option value="ro"><option value="lt"><option value="sl"><option value="it"><option value="es"><option value="fr"><option value="nl"><option value="sv"></datalist>
@@ -890,6 +894,9 @@ async function showForm(store, have, allSecrets) {
   if (creating) name.oninput = () => { if (!slug.dataset.touched) slug.value = slugify(name.value); };
   if (slug) slug.oninput = () => (slug.dataset.touched = "1");
   if (creating) { const sig = form.elements.namedItem("signature"); name.addEventListener("input", () => { if (!sig.dataset.touched) sig.value = name.value; }); sig.oninput = () => (sig.dataset.touched = "1"); }
+  const host = form.elements.namedItem("imap_host");
+  const mail = () => MAIL.find(([h]) => h === host.value);
+  (host.onchange = () => { wrap.querySelector("#h-email_pass").textContent = mail()[3]; })();
   wrap.querySelector("#back").onclick = render;
   wrap.querySelector("#delete")?.addEventListener("click", async () => {
     if (!confirm(`Apagar a loja ${c.name}? Deixa de ser tratada. O histórico fica.`)) return;
@@ -909,10 +916,11 @@ async function showForm(store, have, allSecrets) {
       if (elx && !elx.checkValidity()) problems.push(label);
       if (o.secret && creating && !data[key].trim()) problems.push(label);
     }
-    const appPass = (data.email_pass || "").replace(/\s+/g, "");
-    const google = data.imap_host === "imap.gmail.com";
+    const google = host.value === "imap.gmail.com";
+    // O Google mostra-a com espaços; nos outros um espaço pode fazer parte da password.
+    const appPass = google ? data.email_pass.replace(/\s+/g, "") : data.email_pass.trim();
     if (appPass && google && !/^[a-z]{16}$/i.test(appPass)) problems.push("Palavra-passe de app do Gmail (tem de ter 16 letras)");
-    if (!creating && !appPass && data.imap_host !== (c.imap_host || "imap.gmail.com")) problems.push("Palavra-passe de app (mudaste o email de sítio, é preciso uma nova)");
+    if (!creating && !appPass && data.imap_host !== (c.imap_host || "imap.gmail.com")) problems.push("Palavra-passe do email (mudaste o email de sítio, é preciso a nova)");
     data.shopify_domain = (data.shopify_domain || "").trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "");
     if (problems.length) { msg.textContent = "Falta ou está mal: " + [...new Set(problems)].join(", ") + "."; return; }
     const key = creating ? data.slug : store.slug;
@@ -920,7 +928,7 @@ async function showForm(store, have, allSecrets) {
     for (const [, fields] of groups) for (const [k, , , o] of fields) if (!o.secret && k !== "slug") config[k] = data[k]?.trim?.() ?? data[k];
     config.return_days = Number(config.return_days);
     config.email = config.email.toLowerCase();
-    config.smtp_host = config.imap_host.replace("imap", "smtp");
+    config.smtp_host = mail()[1];
     for (const k of ["client_name", "client_email", "return_address", "billing_from", "first_month_discount_pct", "owner_summary_email"]) if (!String(config[k] ?? "").trim()) delete config[k];
     if (config.first_month_discount_pct !== undefined) config.first_month_discount_pct = Number(config.first_month_discount_pct);
     for (const k of ["client_email", "owner_summary_email"]) if (config[k]) config[k] = config[k].toLowerCase();
