@@ -2,7 +2,7 @@
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-FbvDoFtb8cxLyiQLFsEiRplk5eO03VX9kBRxcbn4hFA='; connect-src https://oswrflktvgxrnghmvzdy.supabase.co; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-08RFgfx+AhpsvyI7YIsKqDEK90xS+8JTYoy+f/RJrQs='; connect-src https://oswrflktvgxrnghmvzdy.supabase.co; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
@@ -907,7 +907,7 @@ async function showForm(store, have, allSecrets) {
       }).join("")}</fieldset>`).join("")}
       <datalist id="clients">${[...new Set((window._clients || []).filter(Boolean))].map((n) => `<option value="${esc(n)}">`).join("")}</datalist>
       <datalist id="langs"><option value="en"><option value="fi"><option value="pt-PT"><option value="de"><option value="cs"><option value="sk"><option value="ro"><option value="lt"><option value="sl"><option value="it"><option value="es"><option value="fr"><option value="nl"><option value="sv"></datalist>
-      <p class="muted small privacy">As passwords são encriptadas neste browser antes de sair. Depois de guardadas, só o servidor as consegue ler.</p>
+      <p class="muted small privacy">As passwords são encriptadas neste browser antes de sair. Depois de guardadas, só o servidor as consegue ler. Numa loja nova podes deixá-las vazias: o dono escreve-as na área de cliente.</p>
       <div class="bar save"><button class="btn primary" type="submit">${creating ? "Guardar e testar ligação" : "Guardar alterações"}</button>
         ${creating ? "" : `<button class="btn danger" type="button" id="delete">Apagar loja</button>`}
         <span id="form-msg" role="status"></span></div>
@@ -938,7 +938,8 @@ async function showForm(store, have, allSecrets) {
     for (const [, fields] of groups) for (const [key, label, , o] of fields) {
       const elx = form.elements.namedItem(key);
       if (elx && !elx.checkValidity()) problems.push(label);
-      if (o.secret && creating && !data[key].trim()) problems.push(label);
+      // Ou todas, ou nenhuma: sem elas, é o dono que as escreve na área de cliente.
+      if (o.secret && creating && !data[key].trim() && ["email_pass", "shopify_client_id", "shopify_client_secret"].some((n) => data[n].trim())) problems.push(label);
     }
     const google = host.value === "imap.gmail.com";
     // O Google mostra-a com espaços; nos outros um espaço pode fazer parte da password.
@@ -968,7 +969,7 @@ async function showForm(store, have, allSecrets) {
         if (!v) continue;
         await q(sb.from("store_secrets").upsert({ slug: key, name: n, ciphertext: await encrypt(pub, v), updated_at: nowIso() }));
       }
-      if (creating) await q(sb.from("jobs").insert({ kind: "check_store", store: key, requested_by: me }));
+      if (creating && appPass) await q(sb.from("jobs").insert({ kind: "check_store", store: key, requested_by: me }));
       view = "lojas"; render();
     } catch (e) {
       button.disabled = false;
