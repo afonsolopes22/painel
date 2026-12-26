@@ -20,13 +20,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           DONO: ${{ github.repository_owner }}
-          ESPERA: "120"
+          ESPERA: "2"
         run: |
           url=$(sed -n 's/.*supabaseUrl: "\(.*\)".*/\1/p' config.js)
           key=$(sed -n 's/.*supabaseAnonKey: "\(.*\)".*/\1/p' config.js)
           estado() {
             local m
-            m=$(curl -fsS -m 30 -X POST "$url/rest/v1/rpc/alive" -H "apikey: $key" -H "Content-Type: application/json" -d '{}') || { echo "sem-resposta"; return; }
+            m=$(curl -fsS -m 30 -X POST "$url/rest/v1/rpc/teste_nao_existe" -H "apikey: $key" -H "Content-Type: application/json" -d '{}') || { echo "sem-resposta"; return; }
             [[ "$m" =~ ^[0-9]+$ ]] || { echo "sem-resposta"; return; }
             if [ "$m" -le 20 ]; then echo "vivo"; else echo "parado"; fi
           }
@@ -42,7 +42,7 @@ jobs:
           if [ "$e" = parado ]; then
             corpo="o servidor não dá sinal há mais de 20 minutos. Abre a consola da Hetzner e vê se está ligado; se estiver, reinicia-o."
           else
-            corpo="a base de dados não responde. Vê https://status.supabase.com."
+            corpo="isto é só um teste do vigia, o servidor está bem."
           fi
           gh label create vigia --color B42318 --force
           gh issue create --title "O servidor não responde" --label vigia --body "@$DONO $corpo Este aviso fecha-se sozinho quando voltar."
