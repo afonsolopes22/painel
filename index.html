@@ -2,7 +2,7 @@
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-EIJV4cKMXOWc77888fDVyT9sxZbDmFS2Ycknw6Cmf8c='; connect-src https://oswrflktvgxrnghmvzdy.supabase.co; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-212wKfPwo5woAq48OKQ5P6TF++F2+Da4Z0fbZlihTF8='; connect-src https://oswrflktvgxrnghmvzdy.supabase.co; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
@@ -385,7 +385,7 @@ const ACTION = {
   waiting_update_draft: ["Rascunho atualizado", "amber"], ignorar: ["Ignorado", ""],
   skip_replacement: ["Já tratado por ti", ""],
 };
-const KIND = { sent: "Enviado ao cliente", draft: "Rascunho por enviar", draft_deleted: "Rascunho que não foi usado", draft_sent: "Respondido por ti no Gmail", sent_manual: "Respondido por ti no Gmail", send_failed: "O envio falhou" };
+const KIND = { sent: "Enviado ao cliente", draft: "Rascunho por enviar", draft_deleted: "Rascunho que não foi usado", draft_sent: "Respondido à mão na caixa da loja", sent_manual: "Respondido à mão na caixa da loja", send_failed: "O envio falhou" };
 const SENT = ["sent", "draft_sent", "sent_manual"];
 
 // ------------------------------------------------------------------ entrada
@@ -809,15 +809,24 @@ async function setPaused(scope, paused) {
 }
 
 // ------------------------------------------------------------------ formulário de loja
+// O servidor só aceita estes. O de saída tem o mesmo nome, com smtp em vez de imap.
+const MAIL_HOSTS = [
+  ["imap.gmail.com", "Gmail ou Google Workspace"],
+  ["imappro.zoho.eu", "Zoho Mail, conta europeia (mail.zoho.eu)"],
+  ["imappro.zoho.com", "Zoho Mail, conta internacional (mail.zoho.com)"],
+  ["imappro.zoho.in", "Zoho Mail, conta da Índia (mail.zoho.in)"],
+  ["imappro.zoho.com.au", "Zoho Mail, conta da Austrália (mail.zoho.com.au)"],
+];
 const FIELDS = [
   ["Loja", [
     ["name", "Nome da loja", "Como aparece aos clientes.", { required: true }],
     ["slug", "Nome curto", "Só letras minúsculas, números e traços. Não se pode mudar depois.", { required: true, pattern: "[a-z0-9\\-]+", createOnly: true }],
-    ["email", "Email de suporte da loja", "A conta Google onde chegam os emails dos clientes (Gmail ou Google Workspace).", { required: true, type: "email" }],
+    ["email", "Email de suporte da loja", "Onde chegam os emails dos clientes. Tem de ser uma caixa própria, não um alias nem um grupo.", { required: true, type: "email" }],
+    ["imap_host", "Onde está esse email", "No Zoho, vê o endereço no browser do dono com o email aberto: mail.zoho.eu ou mail.zoho.com. Tem de ser um plano pago.", { select: MAIL_HOSTS }],
     ["shopify_domain", "Endereço Shopify", "Acaba em .myshopify.com (Shopify → Definições → Domínios). O domínio próprio não serve.", { required: true, pattern: "[a-z0-9][a-z0-9\\-]*\\.myshopify\\.com", placeholder: "loja.myshopify.com" }],
   ]],
   ["Passwords", [
-    ["email_pass", "Palavra-passe de app do Gmail", "16 letras, criada em myaccount.google.com/apppasswords na conta da loja. Não é a password normal.", { secret: true }],
+    ["email_pass", "Palavra-passe de app do email", "Não é a password normal. Gmail: 16 letras, em myaccount.google.com/apppasswords. Zoho: em accounts.zoho.eu (ou .com), Security, App Passwords.", { secret: true }],
     ["shopify_client_id", "Client ID da app Shopify", "No Dev Dashboard do dono: Apps → a app criada para nós → Settings → Credentials.", { secret: true }],
     ["shopify_client_secret", "Client secret da app Shopify", "Ao lado do Client ID.", { secret: true }],
   ]],
@@ -901,7 +910,9 @@ async function showForm(store, have, allSecrets) {
       if (o.secret && creating && !data[key].trim()) problems.push(label);
     }
     const appPass = (data.email_pass || "").replace(/\s+/g, "");
-    if (appPass && !/^[a-z]{16}$/i.test(appPass)) problems.push("Palavra-passe de app (tem de ter 16 letras)");
+    const google = data.imap_host === "imap.gmail.com";
+    if (appPass && google && !/^[a-z]{16}$/i.test(appPass)) problems.push("Palavra-passe de app do Gmail (tem de ter 16 letras)");
+    if (!creating && !appPass && data.imap_host !== (c.imap_host || "imap.gmail.com")) problems.push("Palavra-passe de app (mudaste o email de sítio, é preciso uma nova)");
     data.shopify_domain = (data.shopify_domain || "").trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "");
     if (problems.length) { msg.textContent = "Falta ou está mal: " + [...new Set(problems)].join(", ") + "."; return; }
     const key = creating ? data.slug : store.slug;
@@ -909,6 +920,7 @@ async function showForm(store, have, allSecrets) {
     for (const [, fields] of groups) for (const [k, , , o] of fields) if (!o.secret && k !== "slug") config[k] = data[k]?.trim?.() ?? data[k];
     config.return_days = Number(config.return_days);
     config.email = config.email.toLowerCase();
+    config.smtp_host = config.imap_host.replace("imap", "smtp");
     for (const k of ["client_name", "client_email", "return_address", "billing_from", "first_month_discount_pct", "owner_summary_email"]) if (!String(config[k] ?? "").trim()) delete config[k];
     if (config.first_month_discount_pct !== undefined) config.first_month_discount_pct = Number(config.first_month_discount_pct);
     for (const k of ["client_email", "owner_summary_email"]) if (config[k]) config[k] = config[k].toLowerCase();
@@ -1001,7 +1013,7 @@ async function loadSent(store, threads) {
 const arrived = (x) => x.received_at || x.claimed_at;
 const emailStep = ({ at, kind, text, other }) => kind === "draft_deleted"
   ? `<li><details class="unused"><summary>${KIND[kind]}, ${esc(fmtDate(at))}</summary><p>${esc(text || "(texto não guardado)")}</p></details></li>`
-  : `<li class="msg${kind ? " ours" : ""}${["draft", "send_failed"].includes(kind) ? " draft" : ""}"><header><b>${esc(kind ? KIND[kind] || kind : "Cliente")}</b><span>${other ? "Noutra conversa, " : ""}${esc(fmtDate(at))}</span></header><p>${esc(text || (kind ? "O texto está no Gmail da loja." : "(texto não guardado)"))}</p></li>`;
+  : `<li class="msg${kind ? " ours" : ""}${["draft", "send_failed"].includes(kind) ? " draft" : ""}"><header><b>${esc(kind ? KIND[kind] || kind : "Cliente")}</b><span>${other ? "Noutra conversa, " : ""}${esc(fmtDate(at))}</span></header><p>${esc(text || (kind ? "O texto está na caixa da loja." : "(texto não guardado)"))}</p></li>`;
 
 // A troca de emails completa com este cliente, também nas outras conversas que ele abriu com a loja.
 async function fullTalk(store, thread_id, email) {
@@ -1280,7 +1292,7 @@ function caseCard({ store, thread_id, row, k, msg, draft }, names, canSend, pend
   const track = (t) => esc(t).replace(/https:\/\/[^\s<]+/g, (u) => `<a href="${u}" target="_blank" rel="noopener noreferrer">Ver onde está</a>`);
   const customer = `${translated ? `<div class="pt customer-pt" hidden><b>Em português</b><p></p></div><p class="small tr-say" role="status"></p><button class="btn tr" type="button">Ver em português</button>` : ""}
       <div class="h-row"><b class="small muted">${translated && !inPt ? `Original, ${foreign}` : "O email"}, ${esc(fmtDate(msg?.claimed_at || row?.created_at))}</b></div>
-      <div class="quote">${msg?.subject ? `<b>${esc(msg.subject)}</b>\n` : ""}${esc(msg?.customer_text || "(texto não guardado, vê no Gmail da loja)")}</div>
+      <div class="quote">${msg?.subject ? `<b>${esc(msg.subject)}</b>\n` : ""}${esc(msg?.customer_text || "(texto não guardado, vê na caixa da loja)")}</div>
       <button class="btn see-all" type="button" aria-expanded="false" aria-controls="${id}h">Ver a conversa toda</button><div class="convo history" id="${id}h" hidden></div>`;
   art.innerHTML = `<div class="case-head"><div class="grow"><h2>${esc(who)}</h2>
         <div class="chips">${k?.urgent ? `<span class="chip red">Urgente</span>` : ""}<span class="chip">${esc(CATEGORY[k?.category || msg?.category] || "Outro")}</span>${old ? `<span class="chip amber">Resposta com ${age} dias</span>` : ""}</div></div>
@@ -1655,7 +1667,7 @@ async function viewBilling() {
     <input id="month" class="btn" type="month" value="${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}"></div>
     <div class="sums four"></div>
     <div class="panel scroll"><table class="bill"><thead><tr><th>Cliente / loja</th><th class="hide-sm">Plano</th><th class="num">Emails enviados</th><th class="num">Casos</th><th class="num">Valor</th></tr></thead><tbody></tbody></table></div>
-    <p class="muted small note">Carrega num cliente para ver as lojas dele. Contam os emails enviados pelo programa e os rascunhos que enviaste do painel ou do Gmail. Rascunhos por enviar não contam. Cada conversa passada para ti conta como um caso por mês. O setup cobra-se à parte. Uma conta com menos de 5 € não sai: o valor passa para a seguinte.</p>`;
+    <p class="muted small note">Carrega num cliente para ver as lojas dele. Contam os emails enviados pelo programa e os rascunhos que enviaste do painel ou da caixa da loja. Rascunhos por enviar não contam. Cada conversa passada para ti conta como um caso por mês. O setup cobra-se à parte. Uma conta com menos de 5 € não sai: o valor passa para a seguinte.</p>`;
   const tbody = wrap.querySelector("tbody");
   const open = new Set();
   const load = async () => {
