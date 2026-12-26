@@ -2,7 +2,7 @@
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-p8X554w/owX1ysCsJemrOxFaKI+yY5Hu53E9xFvbtu0='; connect-src https://oswrflktvgxrnghmvzdy.supabase.co; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-lZf92qcK4g5Fma7Ld/Y/x5BuY45mjy34tLACTBkz3lo='; connect-src https://oswrflktvgxrnghmvzdy.supabase.co; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
@@ -465,13 +465,17 @@ function showLogin(msg = "") {
     if (code && !error) { sentTo = email; code.hidden = false; document.getElementById("otp").focus(); }
   };
 }
-async function logout() { await sb.auth.signOut(); showLogin(); }
+async function logout() { me = null; await sb.auth.signOut(); showLogin(); }
 document.getElementById("logout").onclick = logout;
 document.querySelectorAll("nav button").forEach((b) => b.onclick = () => {
   view = b.dataset.view;
   render();
 });
-sb?.auth.onAuthStateChange((event) => { if (event === "SIGNED_IN" && !me) start(); });
+sb?.auth.onAuthStateChange((event) => {
+  if (event === "SIGNED_IN" && !me) start();
+  // A sessão acabou noutro separador: pede-se a entrada em vez de mostrar erros de permissão.
+  if (event === "SIGNED_OUT" && me) { me = null; setTimeout(() => showLogin("A tua sessão acabou. Entra outra vez.")); }
+});
 
 async function render() {
   document.querySelectorAll("nav button").forEach((x) => x.dataset.view === view ? x.setAttribute("aria-current", "page") : x.removeAttribute("aria-current"));
