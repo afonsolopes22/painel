@@ -1,0 +1,48 @@
+# Vigia: pergunta de meia em meia hora se o servidor está vivo. Corre no GitHub, por isso avisa mesmo que o servidor morra.
+# Abre um issue quando deixa de ter resposta (o GitHub manda email ao dono) e fecha-o quando volta.
+name: Vigia
+on:
+  schedule:
+    - cron: "7,37 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+concurrency: vigia
+jobs:
+  vigia:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Perguntar e avisar
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          DONO: ${{ github.repository_owner }}
+          ESPERA: "120"
+        run: |
+          url=$(sed -n 's/.*supabaseUrl: "\(.*\)".*/\1/p' config.js)
+          key=$(sed -n 's/.*supabaseAnonKey: "\(.*\)".*/\1/p' config.js)
+          estado() {
+            local m
+            m=$(curl -fsS -m 30 -X POST "$url/rest/v1/rpc/alive" -H "apikey: $key" -H "Content-Type: application/json" -d '{}') || { echo "sem-resposta"; return; }
+            [[ "$m" =~ ^[0-9]+$ ]] || { echo "sem-resposta"; return; }
+            if [ "$m" -le 20 ]; then echo "vivo"; else echo "parado"; fi
+          }
+          e=$(estado)
+          if [ "$e" != vivo ]; then sleep "$ESPERA"; e=$(estado); fi
+          echo "Estado: $e"
+          aberto=$(gh issue list --state open --label vigia --json number --jq '.[0].number // empty')
+          if [ "$e" = vivo ]; then
+            if [ -n "$aberto" ]; then gh issue close "$aberto" --comment "@$DONO o servidor voltou a dar sinal."; fi
+            exit 0
+          fi
+          if [ -n "$aberto" ]; then exit 0; fi
+          if [ "$e" = parado ]; then
+            corpo="o servidor não dá sinal há mais de 20 minutos. Abre a consola da Hetzner e vê se está ligado; se estiver, reinicia-o."
+          else
+            corpo="a base de dados não responde. Vê https://status.supabase.com."
+          fi
+          gh label create vigia --color B42318 --force
+          gh issue create --title "O servidor não responde" --label vigia --body "@$DONO $corpo Este aviso fecha-se sozinho quando voltar."
