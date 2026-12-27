@@ -2,7 +2,7 @@
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-KmsIBSzg9o3q3+bCMXFpLVStuhB4adXYB5yZSUGHTeo='; connect-src https://oswrflktvgxrnghmvzdy.supabase.co; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-Ix5EVrJz9tGsFfolNZSfnf23Kl4Qb5A1DJQNvaaFjp8='; connect-src https://oswrflktvgxrnghmvzdy.supabase.co; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
@@ -496,8 +496,7 @@ async function render() {
   document.querySelectorAll("nav button").forEach((x) => x.dataset.view === view ? x.setAttribute("aria-current", "page") : x.removeAttribute("aria-current"));
   app.innerHTML = `<p class="muted">A carregar…</p>`;
   try {
-    const head = await statusLine();
-    const body = await ({ geral: viewHome, lojas: viewStores, atividade: viewActivity, casos: viewCases, clientes: viewClients, equipa: viewTeam, faturacao: viewBilling })[view]();
+    const [head, body] = await Promise.all([statusLine(), ({ geral: viewHome, lojas: viewStores, atividade: viewActivity, casos: viewCases, clientes: viewClients, equipa: viewTeam, faturacao: viewBilling })[view]()]);
     app.innerHTML = head;
     app.append(body);
     fitInbox();
@@ -1116,6 +1115,7 @@ async function loadQueue() {
     q(sb.from("clients").select("name, stores")).catch(() => null),
   ]);
   const canSend = decisions !== null;
+  const mailOf = (x) => x.store + "|" + String(x.k?.customer_email || x.msg?.customer_email || x.thread_id).toLowerCase(), perCustomer = new Map();
   const names = Object.fromEntries(stores.map((s) => [s.slug, s.config.name]));
   const key = (r) => r.store + "|" + r.thread_id;
   const latestCase = byThread(cases), drafts = byThread(draftRows);
@@ -1137,6 +1137,8 @@ async function loadQueue() {
   // Respostas simples que o sistema não enviou sozinho: não são casos.
   const ready = !canSend ? [] : [...drafts.values()].filter((d) => openKeys.has(key(d)) && !(lastSent.get(key(d))?.created_at > d.created_at) && !waitingKeys.has(key(d)) && messages.get(key(d))?.action === "enviar")
     .map((d) => ({ store: d.store, thread_id: d.thread_id, draft: d, msg: messages.get(key(d)) }));
+  for (const x of [...items, ...ready]) perCustomer.set(mailOf(x), (perCustomer.get(mailOf(x)) || 0) + 1);
+  for (const x of [...items, ...ready]) x.same = perCustomer.get(mailOf(x));
   // O último texto pedido ao Claude para cada mensagem (null = o servidor ainda não sabe fazer isto).
   const written = rewrites && new Map();
   const refused = (w) => (decisions || []).some((d) => d.status === "rejected" && d.message_id === w.message_id && d.finished_at > w.finished_at);
@@ -1332,7 +1334,7 @@ function dealBox(box, k, issue, say) {
   draw();
 }
 
-function caseCard({ store, thread_id, row, k, msg, draft }, names, canSend, pending, locked, claude, translated, owner) {
+function caseCard({ store, thread_id, row, k, msg, draft, same }, names, canSend, pending, locked, claude, translated, owner) {
   const can = canSend && !locked;
   const art = document.createElement("article");
   art.className = "case";
@@ -1356,6 +1358,7 @@ function caseCard({ store, thread_id, row, k, msg, draft }, names, canSend, pend
   art.innerHTML = `<div class="case-head"><div class="grow"><h2>${esc(who)}</h2>
         <div class="chips">${k?.urgent ? `<span class="chip red">Urgente</span>` : ""}<span class="chip">${esc(CATEGORY[k?.category || msg?.category] || "Outro")}</span>${old ? `<span class="chip amber">Resposta com ${age} dias</span>` : ""}</div></div>
       ${k && !locked ? `<button class="btn close-case" title="Fecha o caso sem enviar nada">Marcar como resolvido</button>` : ""}</div>
+    ${same > 1 ? `<p class="todo">Este cliente tem ${same} conversas à espera. Responde só a uma e marca as outras como resolvidas, para não receber a mesma resposta ${same} vezes.</p>` : ""}
     <section class="step what"><h3>${k ? "O que se passa" : "O que o cliente pergunta"}</h3>
       ${k ? `<div><p class="lead">${esc(what)}</p>${more.length ? `<p class="rest">${esc(more.join(" "))}</p>` : ""}</div><details class="mail"><summary>Ler o email do cliente</summary>${customer}</details>` : `<div>${customer}</div>`}</section>
     <section class="step decide"${k ? "" : " hidden"}><h3>O que tens de fazer</h3>
