@@ -2,7 +2,7 @@
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-N9aQ/duXmoxkGUX9oyjKLwZxXiZhKaJ+0pAdvvwAX74='; connect-src https://oswrflktvgxrnghmvzdy.supabase.co; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-T7fKOffkX6vB3rYP0kzBT3B9QYLjjrqUzzI/Kt3P8bM='; connect-src https://oswrflktvgxrnghmvzdy.supabase.co; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
@@ -102,6 +102,7 @@
   .photos { margin-top: 16px; } .photos h4 { margin: 0 0 8px; font-size: 14.5px; } .shots { display: flex; flex-wrap: wrap; gap: 10px; } .shots button { padding: 0; border: 1px solid var(--line); border-radius: var(--r-sm); overflow: hidden; background: none; cursor: zoom-in; } .shots img { display: block; width: 128px; height: 128px; object-fit: cover; }
   dialog.shot { padding: 0; border: 0; background: none; max-width: 96vw; max-height: 96vh; text-align: center; } dialog.shot::backdrop { background: rgba(5, 12, 26, .85); } dialog.shot img { display: block; max-width: 96vw; max-height: 86vh; margin: 0 auto 10px; }
   .supplier { margin-bottom: 18px; } .supplier h3 { font-size: 16px; } .supplier textarea { display: block; width: 100%; margin: 10px 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r-sm); background: #fff; color: inherit; font: inherit; }
+  .none { padding: 16px; margin: 0; } .none .btn { width: 100%; margin-top: 10px; }
   .twice { padding: 12px 14px; background: var(--amber-tint); border-bottom: 1px solid var(--line); font-size: 14.5px; } .twice .btn { width: 100%; margin-top: 8px; }
   .bulk { position: sticky; bottom: 0; background: #fff; border-top: 1px solid var(--line); padding: 10px 14px; }
   .bulk .btn { width: 100%; } .bulk .btn + .btn:not([hidden]) { margin-top: 8px; }
@@ -1005,6 +1006,8 @@ async function encrypt(key, text) {
 }
 
 // ------------------------------------------------------------------ Atividade
+let findNext = ""; // o que se escreveu em Casos, para continuar a procura aqui
+const searchText = (v) => v.trim().toLowerCase().replace(/^#/, "").replace(/["\\%*]/g, "");
 async function viewActivity() {
   const stores = await q(sb.from("stores").select("slug, config").order("slug"));
   const names = Object.fromEntries(stores.map((s) => [s.slug, s.config.name]));
@@ -1013,14 +1016,20 @@ async function viewActivity() {
     <select id="filter" class="btn" aria-label="Loja"><option value="">Todas as lojas</option>${stores.map((s) => `<option value="${esc(s.slug)}">${esc(s.config.name)}</option>`).join("")}</select></div>
     <div class="panel scroll"><table><thead><tr><th>Cliente</th><th class="hide-sm">Tipo</th><th class="hide-sm">Loja</th><th>O que aconteceu</th><th class="num hide-sm">Quando</th></tr></thead><tbody></tbody></table></div>
     <p class="muted small note">Os últimos 100 emails tratados. Carrega num para ver a conversa.</p>`;
-  const tbody = wrap.querySelector("tbody");
+  const tbody = wrap.querySelector("tbody"), note = wrap.querySelector(".note");
+  let turn = 0;
+  if (findNext) { wrap.querySelector("#find").value = findNext; findNext = ""; }
   const load = async () => {
     let req = sb.from("messages").select("store, message_id, thread_id, state, action, category, sender, subject, summary, customer_text, order_name, claimed_at").order("claimed_at", { ascending: false }).limit(100);
     const f = wrap.querySelector("#filter").value;
     if (f) req = req.eq("store", f);
-    const find = wrap.querySelector("#find").value.trim().toLowerCase().replace(/^#/, "");
-    const rows = (await q(req)).filter((m) => !find || [m.sender, m.subject, m.order_name].some((x) => String(x || "").toLowerCase().includes(find)));
-    tbody.innerHTML = rows.length ? "" : `<tr><td colspan="5" class="empty">${find ? "Nada encontrado nos últimos 100 emails." : "Ainda não há emails tratados."}</td></tr>`;
+    const find = searchText(wrap.querySelector("#find").value), mine = ++turn;
+    // Procura em todos os emails, não só nos 100 que estão à vista. "_" é um caractere especial na procura e tem de ser literal.
+    if (find) req = req.or(["sender", "customer_email", "subject", "order_name", "customer_text"].map((c) => `${c}.ilike."%${find.replace(/_/g, "\\\\_")}%"`).join(","));
+    const rows = await q(req);
+    if (mine !== turn) return; // entretanto já se procurou outra coisa
+    note.textContent = find ? (rows.length === 100 ? "Os 100 emails mais recentes que encontrei. Escreve mais para acertar melhor." : "Procurei em todos os emails tratados. Carrega num para ver a conversa.") : "Os últimos 100 emails tratados. Carrega num para ver a conversa.";
+    tbody.innerHTML = rows.length ? "" : `<tr><td colspan="5" class="empty">${find ? "Nada encontrado em nenhum email tratado." : "Ainda não há emails tratados."}</td></tr>`;
     // "Passado para ti" só enquanto está por responder.
     const ids = [...new Set(rows.filter((m) => /^(escalar|waiting)/.test(m.action || "") && m.thread_id).map((m) => m.thread_id))];
     const sent = await inChunks(ids, (part) => q(sb.from("outgoing").select("store, thread_id, created_at").in("kind", SENT).in("thread_id", part).limit(1000)));
@@ -1176,7 +1185,9 @@ async function viewCases() {
   const locked = (x) => role !== "admin" && adminOnly.has(key(x));
   const tabs = [["todo", `Por responder (${items.length + ready.length})`], decisions?.length && ["log", "Últimas decisões"], offers.length && ["offers", "Reembolsos a fazer"]].filter(Boolean);
   wrap.innerHTML = `${tabs.length > 1 ? `<div class="bar"><div class="seg" role="tablist" aria-label="Casos">${tabs.map(([t, l], n) => `<button role="tab" data-tab="${t}" aria-selected="${!n}">${l}</button>`).join("")}</div></div>` : ""}
-    <div data-pane="todo">${items.length + ready.length ? `<div class="panel inbox"><div class="list">
+    <div data-pane="todo">${items.length + ready.length ? `<div class="bar"><input id="find-case" class="input grow" type="search" placeholder="Email, nome, encomenda ou loja" aria-label="Procurar nos casos"></div>
+      <div class="panel inbox"><div class="list">
+        <p class="none" hidden>Nenhum caso à espera com isso. <button class="btn" type="button">Procurar em todos os emails</button></p>
         ${[...items, ...ready].some((x) => x.answered && !locked(x)) ? `<div class="twice"><p></p><button class="btn" type="button">Selecionar para fechar</button></div>` : ""}
         ${items.length ? `<h2>Precisam de uma decisão tua</h2><div id="waiting"></div>` : ""}
         ${ready.length ? `<h2>Prontas, só falta enviar</h2><div id="ready"></div>` : ""}
@@ -1225,7 +1236,7 @@ async function viewCases() {
     entries.push(entry); box.append(item); detail.append(entry.art);
   };
   const bulk = wrap.querySelector(".bulk"), bulkBtn = wrap.querySelector("#close-selected"), dropBtn = wrap.querySelector("#drop-selected");
-  const picked = (ready) => entries.filter((e) => e.ready === ready && e.item.querySelector(".pick:checked"));
+  const picked = (ready) => entries.filter((e) => e.ready === ready && !e.item.hidden && e.item.querySelector(".pick:checked"));
   function refreshBulk() {
     const n = picked(false).length, d = picked(true).length;
     bulk.hidden = !n && !d; bulkBtn.hidden = !n; dropBtn.hidden = !d;
@@ -1234,7 +1245,8 @@ async function viewCases() {
   const leave = (e) => {
     const at = entries.indexOf(e), wasOpen = !e.art.hidden;
     entries.splice(at, 1); e.item.remove(); e.art.remove();
-    if (wasOpen && entries.length) show(entries[Math.min(at, entries.length - 1)], false);
+    const next = entries.slice(at).find((o) => !o.item.hidden) || entries.slice(0, at).reverse().find((o) => !o.item.hidden) || entries[Math.min(at, entries.length - 1)];
+    if (wasOpen && next) show(next, false);
   };
   const closeCases = async (list) => {
     for (const e of list) {
@@ -1257,12 +1269,27 @@ async function viewCases() {
   for (const e of entries) sameBox(e, entries.filter((o) => o !== e && o.x.who === e.x.who), show, locked);
   const twice = wrap.querySelector(".twice");
   if (twice) {
-    const mine = () => entries.filter((e) => e.x.answered && !locked(e.x) && !e.ready), n = mine().length;
+    const mine = () => entries.filter((e) => e.x.answered && !locked(e.x) && !e.ready && !e.item.hidden), n = mine().length;
     twice.hidden = !n;
     twice.querySelector("p").textContent = n === 1 ? "1 caso é de um cliente a quem já respondeste sobre a mesma encomenda." : `${n} casos são de clientes a quem já respondeste sobre a mesma encomenda.`;
     twice.querySelector("button").onclick = () => { for (const e of mine()) { const c = e.item.querySelector(".pick"); if (c) c.checked = true; } refreshBulk(); };
   }
   show(entries[0], false);
+  // Procurar na lista: o que fica escondido não conta para fechar nem apagar em conjunto.
+  const findCase = wrap.querySelector("#find-case"), none = wrap.querySelector(".none");
+  const hay = ({ x: { k, msg, store } }) => [k?.customer_name, k?.customer_email, msg?.customer_email, msg?.sender, msg?.subject, msg?.order_name, k?.order_name, claimedOrder(msg), names[store], msg?.customer_text].join("\n").toLowerCase();
+  findCase.oninput = () => {
+    const find = searchText(findCase.value);
+    for (const e of entries) e.item.hidden = Boolean(find) && !hay(e).includes(find);
+    const seen = entries.filter((e) => !e.item.hidden);
+    for (const id of ["#waiting", "#ready"]) { const box = wrap.querySelector(id); if (box) box.previousElementSibling.hidden = ![...box.children].some((i) => !i.hidden); }
+    if (twice) twice.hidden = Boolean(find) || !entries.some((e) => e.x.answered && !locked(e.x) && !e.ready);
+    none.hidden = Boolean(seen.length);
+    if (!seen.length) for (const e of entries) e.art.hidden = true; // não deixar à vista um caso que não é o procurado
+    if (seen.length && !seen.some((e) => !e.art.hidden)) show(seen[0], false);
+    refreshBulk();
+  };
+  none.querySelector("button").onclick = () => { findNext = findCase.value; view = "atividade"; render(); };
   wrap.querySelector(".back").onclick = () => inbox.classList.remove("reading");
   for (const e of entries) e.art.querySelectorAll(".close-case").forEach((b) => b.addEventListener("click", () => {
     const label = b.textContent; b.disabled = true; b.textContent = "A fechar…";
