@@ -2,7 +2,7 @@
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-Ix5EVrJz9tGsFfolNZSfnf23Kl4Qb5A1DJQNvaaFjp8='; connect-src https://oswrflktvgxrnghmvzdy.supabase.co; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-2nxpjurL6mWdB9VpCjiYyb5MCmDcl4dhdhnedmvRsUw='; connect-src https://oswrflktvgxrnghmvzdy.supabase.co; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
@@ -96,6 +96,10 @@
   .item .l2 { font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .item.done { opacity: .6; }
   .inbox > .detail { min-height: 0; overflow: auto; }
+  .same { flex: 1 1 100%; min-width: 0; padding: 16px 18px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--amber-tint); } .same h3 { font-size: 16px; } .same > p { margin-top: 4px; max-width: 78ch; } .same .btn { flex: none; }
+  .same ul { list-style: none; margin: 10px 0 0; padding: 0; } .same li { display: flex; gap: 14px; align-items: flex-start; padding: 12px 0 0; margin-top: 12px; border-top: 1px solid var(--line); } .same label { display: flex; gap: 12px; flex: 1; min-width: 0; cursor: pointer; } .same input { flex: none; width: 18px; height: 18px; margin-top: 3px; } .same .newer { display: block; color: var(--amber); font-size: 13px; } .item .open > .chip { justify-self: start; align-self: flex-start; margin: 3px 0; } .same .sum { display: block; margin-top: 3px; } .same details { margin: 10px 0; } .same details + .btn { margin-top: 2px; }
+  .owner { min-width: 0; } .owner .btn { max-width: 100%; white-space: normal; }
+  .twice { padding: 12px 14px; background: var(--amber-tint); border-bottom: 1px solid var(--line); font-size: 14.5px; } .twice .btn { width: 100%; margin-top: 8px; }
   .bulk { position: sticky; bottom: 0; background: #fff; border-top: 1px solid var(--line); padding: 10px 14px; }
   .bulk .btn { width: 100%; } .bulk .btn + .btn:not([hidden]) { margin-top: 8px; }
   .login #code { border-top: 1px solid var(--line); padding-top: 18px; }
@@ -1101,7 +1105,7 @@ const byThread = (rows) => { const m = new Map(); for (const r of rows) { const 
 // O que está à espera de alguém: casos e respostas prontas. Usado em Casos e na Visão geral.
 async function loadQueue() {
   const since = new Date(Date.now() - DRAFT_DAYS * 86400000).toISOString().replace("Z", "+00:00");
-  const [waiting, cases, offers, stores, draftRows, decisions, rewrites, translations, refunds, owners] = await Promise.all([
+  const [waiting, cases, offers, stores, draftRows, decisions, rewrites, translations, refunds, owners, sentReplies] = await Promise.all([
     q(sb.from("threads").select("store, thread_id").eq("status", "waiting_goncalo")),
     q(sb.from("cases").select("store, thread_id, created_at, case_json").order("created_at", { ascending: false }).limit(500)),
     q(sb.from("accepted_offers").select("*").order("id", { ascending: false }).limit(20)),
@@ -1113,6 +1117,7 @@ async function loadQueue() {
     q(sb.from("translations").select("*").order("id", { ascending: false }).limit(200)).catch(() => null),
     q(sb.from("refund_requests").select("*").order("id", { ascending: false }).limit(200)).catch(() => null),
     q(sb.from("clients").select("name, stores")).catch(() => null),
+    q(sb.from("approvals").select("store, thread_id, reply_text, finished_at").eq("status", "sent").order("id", { ascending: false }).limit(500)).catch(() => []),
   ]);
   const canSend = decisions !== null;
   const mailOf = (x) => x.store + "|" + String(x.k?.customer_email || x.msg?.customer_email || x.thread_id).toLowerCase(), perCustomer = new Map();
@@ -1121,24 +1126,34 @@ async function loadQueue() {
   const latestCase = byThread(cases), drafts = byThread(draftRows);
   const waitingKeys = new Set(waiting.map(key));
   const ids = [...new Set([...waiting, ...drafts.values()].map((r) => r.thread_id))];
-  const cols = "store, thread_id, message_id, action, category, sender, subject, customer_text, customer_email, order_name, decision_json, claimed_at";
-  const [msgRows, openRows, sentRows] = await Promise.all([
+  const cols = "store, thread_id, message_id, action, category, sender, subject, customer_text, customer_email, order_name, decision_json, claimed_at, received_at";
+  const [msgRows, openRows, sentRows, answeredRows] = await Promise.all([
     inChunks(ids, (part) => q(sb.from("messages").select(canSend ? cols + ", order_info" : cols).in("thread_id", part).in("state", ["done", "alert_failed"]).order("claimed_at", { ascending: false }).limit(1000))),
     inChunks(ids, (part) => q(sb.from("threads").select("store, thread_id").eq("status", "open").in("thread_id", part))),
     inChunks(ids, (part) => q(sb.from("outgoing").select("store, thread_id, created_at").in("kind", ["sent", "sent_manual"]).in("thread_id", part).order("created_at", { ascending: false }).limit(1000))),
+    inChunks([...new Set(sentReplies.map((r) => r.thread_id))], (part) => q(sb.from("messages").select("store, thread_id, customer_email, order_name").in("thread_id", part).not("order_name", "is", null).limit(1000))),
   ]);
   const messages = byThread(msgRows), lastSent = byThread(sentRows);
   const openKeys = new Set(openRows.map(key));
   const busy = byThread((decisions || []).filter((d) => d.status === "pending" || d.status === "sending"));
 
   const items = waiting.map((t) => ({ ...t, row: latestCase.get(key(t)), msg: messages.get(key(t)), draft: drafts.get(key(t)) })).filter((x) => x.row)
-    .map((x) => ({ ...x, k: JSON.parse(x.row.case_json) }))
+    .map((x) => { const k = JSON.parse(x.row.case_json); return { ...x, k: { ...k, customer_name: realName(k.customer_name, x.msg) } }; })
     .sort((a, b) => (b.k.urgent - a.k.urgent) || a.row.created_at.localeCompare(b.row.created_at));
   // Respostas simples que o sistema não enviou sozinho: não são casos.
   const ready = !canSend ? [] : [...drafts.values()].filter((d) => openKeys.has(key(d)) && !(lastSent.get(key(d))?.created_at > d.created_at) && !waitingKeys.has(key(d)) && messages.get(key(d))?.action === "enviar")
     .map((d) => ({ store: d.store, thread_id: d.thread_id, draft: d, msg: messages.get(key(d)) }));
   for (const x of [...items, ...ready]) perCustomer.set(mailOf(x), (perCustomer.get(mailOf(x)) || 0) + 1);
-  for (const x of [...items, ...ready]) x.same = perCustomer.get(mailOf(x));
+  // Respostas que já saíram para o mesmo cliente e a mesma encomenda, noutra conversa.
+  const about = (store, mail, order) => mail && order ? [store, mail, order].join("|").toLowerCase() : "", answered = new Map(), answeredMsg = byThread(answeredRows);
+  for (const r of sentReplies) { const m = answeredMsg.get(key(r)), k = about(r.store, m?.customer_email, m?.order_name); if (k && !answered.has(k)) answered.set(k, r); }
+  for (const x of [...items, ...ready]) {
+    x.who = mailOf(x); x.same = perCustomer.get(x.who);
+    const r = answered.get(about(x.store, x.msg?.customer_email, x.msg?.order_name));
+    if (r && r.thread_id !== x.thread_id && r.finished_at > (x.msg.received_at || x.msg.claimed_at)) x.answered = r;
+  }
+  // Os casos do mesmo cliente ficam seguidos, a começar no lugar do primeiro.
+  for (const list of [items, ready]) { const at = new Map(); list.forEach((x, i) => at.has(x.who) || at.set(x.who, i)); list.sort((a, b) => at.get(a.who) - at.get(b.who)); }
   // O último texto pedido ao Claude para cada mensagem (null = o servidor ainda não sabe fazer isto).
   const written = rewrites && new Map();
   const refused = (w) => (decisions || []).some((d) => d.status === "rejected" && d.message_id === w.message_id && d.finished_at > w.finished_at);
@@ -1159,6 +1174,7 @@ async function viewCases() {
   const tabs = [["todo", `Por responder (${items.length + ready.length})`], decisions?.length && ["log", "Últimas decisões"], offers.length && ["offers", "Reembolsos a fazer"]].filter(Boolean);
   wrap.innerHTML = `${tabs.length > 1 ? `<div class="bar"><div class="seg" role="tablist" aria-label="Casos">${tabs.map(([t, l], n) => `<button role="tab" data-tab="${t}" aria-selected="${!n}">${l}</button>`).join("")}</div></div>` : ""}
     <div data-pane="todo">${items.length + ready.length ? `<div class="panel inbox"><div class="list">
+        ${[...items, ...ready].some((x) => x.answered && !locked(x)) ? `<div class="twice"><p></p><button class="btn" type="button">Selecionar para fechar</button></div>` : ""}
         ${items.length ? `<h2>Precisam de uma decisão tua</h2><div id="waiting"></div>` : ""}
         ${ready.length ? `<h2>Prontas, só falta enviar</h2><div id="ready"></div>` : ""}
         <div class="bulk" hidden><button class="btn" id="close-selected"></button><button class="btn danger" id="drop-selected"></button></div>
@@ -1194,13 +1210,13 @@ async function viewCases() {
     item.className = "item";
     item.innerHTML = `${(k || canSend) && !locked(x) ? `<input type="checkbox" class="pick" aria-label="Selecionar ${esc(who)}">` : ""}<button class="open">
       <span class="l1"><b>${esc(who)}</b>${k?.urgent ? `<span class="chip red">Urgente</span>` : days >= OLD_DAYS ? `<span class="chip amber">há ${days} dias</span>` : `<span class="muted small">${esc(ago(x.row?.created_at || draft?.created_at))}</span>`}</span>
-      <span class="l2">${esc([CATEGORY[k?.category || msg?.category], order].filter(Boolean).join(" · "))}</span>
+      <span class="l2">${esc([CATEGORY[k?.category || msg?.category], order].filter(Boolean).join(" · "))}</span>${x.answered ? `<span class="chip teal">Já respondeste a este cliente</span>` : x.same > 1 ? `<span class="chip">${x.same} casos deste cliente</span>` : ""}
       <span class="l2">${esc(k ? short(k.summary) : msg?.customer_text || "")}</span></button>`;
-    const entry = { item, ready: !k, art: caseCard(x, names, canSend, busy.get(key(x)), locked(x), written && { last: written.get(x.store + "|" + msg?.message_id) },
+    const entry = { x, item, ready: !k, art: caseCard(x, names, canSend, busy.get(key(x)), locked(x), written && { last: written.get(x.store + "|" + msg?.message_id) },
       translations && msg && translations.filter((t) => t.store === x.store && t.message_id === msg.message_id),
       role === "admin" && refunds && owners && k && { last: refunds.find((f) => f.store === x.store && f.thread_id === x.thread_id && f.status !== "cancelled"), names: owners.filter((c) => c.stores.includes(x.store)).map((c) => c.name || "o dono") }) };
     entry.art.hidden = true;
-    entry.art.addEventListener("sent", () => { item.classList.add("done"); item.querySelector(".pick")?.remove(); const c = item.querySelector(".l1 > span"); c.className = "chip teal"; c.textContent = "Enviado"; });
+    entry.art.addEventListener("sent", () => { item.classList.add("done"); item.querySelector(".pick")?.remove(); const c = item.querySelector(".l1 > span"); c.className = "chip teal"; c.textContent = "Enviado"; closeSame(entry); });
     item.querySelector(".open").onclick = () => show(entry);
     item.querySelector(".pick")?.addEventListener("change", refreshBulk);
     entries.push(entry); box.append(item); detail.append(entry.art);
@@ -1225,14 +1241,30 @@ async function viewCases() {
     refreshBulk();
     if (!entries.length) render();
   };
+  // Quando a resposta sai, fecham os outros casos do mesmo cliente que ficaram marcados. Nada é enviado neles.
+  const closeSame = async (entry) => {
+    const list = [...(entry.also || [])].filter((e) => entries.includes(e)), note = document.createElement("p");
+    if (!list.length) return;
+    entry.art.querySelector(".sent").append(note);
+    try { await closeCases(list); note.className = "muted"; note.textContent = list.length === 1 ? "Fechei também o outro caso marcado deste cliente." : `Fechei também os outros ${list.length} casos marcados deste cliente.`; }
+    catch (e) { note.className = "err"; note.textContent = `Não consegui fechar os outros casos deste cliente (${e.message}). Marca-os como resolvidos na lista.`; }
+  };
   for (const x of items) add(x, wrap.querySelector("#waiting"));
   for (const x of ready) add(x, wrap.querySelector("#ready"));
+  for (const e of entries) sameBox(e, entries.filter((o) => o !== e && o.x.who === e.x.who), show, locked);
+  const twice = wrap.querySelector(".twice");
+  if (twice) {
+    const mine = () => entries.filter((e) => e.x.answered && !locked(e.x) && !e.ready), n = mine().length;
+    twice.hidden = !n;
+    twice.querySelector("p").textContent = n === 1 ? "1 caso é de um cliente a quem já respondeste sobre a mesma encomenda." : `${n} casos são de clientes a quem já respondeste sobre a mesma encomenda.`;
+    twice.querySelector("button").onclick = () => { for (const e of mine()) { const c = e.item.querySelector(".pick"); if (c) c.checked = true; } refreshBulk(); };
+  }
   show(entries[0], false);
   wrap.querySelector(".back").onclick = () => inbox.classList.remove("reading");
-  for (const e of entries) e.art.querySelector(".close-case")?.addEventListener("click", (ev) => {
-    const b = ev.currentTarget; b.disabled = true; b.textContent = "A fechar…";
-    closeCases([e]).catch((err) => { b.disabled = false; b.textContent = "Marcar como resolvido"; fail(err); });
-  });
+  for (const e of entries) e.art.querySelectorAll(".close-case").forEach((b) => b.addEventListener("click", () => {
+    const label = b.textContent; b.disabled = true; b.textContent = "A fechar…";
+    closeCases([e]).catch((err) => { b.disabled = false; b.textContent = label; fail(err); });
+  }));
   bulkBtn.onclick = () => {
     const list = picked(false);
     if (!confirm(`Marcar ${list.length} ${list.length === 1 ? "caso" : "casos"} como resolvido${list.length === 1 ? "" : "s"}?`)) return;
@@ -1250,6 +1282,35 @@ async function viewCases() {
     if (!entries.length) render();
   };
   return wrap;
+}
+
+// Pelo formulário do site, o remetente é a Shopify com o nome da loja: o cliente está escrito no texto ("Name:" e a linha a seguir).
+function realName(name, msg) {
+  if (!/\(Shopify\)\s*$/i.test(name || "")) return name;
+  const line = (msg?.customer_text || "").match(/(?:^|\n)\s*Name:[ \t]*\n?[ \t]*([^\n]*)/)?.[1]?.trim();
+  return line && !/:$/.test(line) ? line : msg?.customer_email || name;
+}
+
+// Clientes que escreveram várias vezes sobre o mesmo: responde-se a um caso e os outros fecham com ele.
+const SAME_ISSUE = new Set(["cancelamento", "devolucao"]);
+function sameBox(entry, others, show, locked) {
+  const box = entry.art.querySelector(".same"), cat = (x) => x.k?.category || x.msg?.category, when = (x) => x.msg?.received_at || x.msg?.claimed_at || "";
+  if (!box || !others.length) return;
+  entry.also = new Set();
+  const alike = (o) => entry.x.msg?.order_name && o.msg?.order_name === entry.x.msg.order_name && !o.k?.urgent && (cat(o) === cat(entry.x) || (SAME_ISSUE.has(cat(o)) && SAME_ISSUE.has(cat(entry.x))));
+  const reply = !locked(entry.x) && Boolean(entry.art.querySelector(".send")), n = others.length;
+  box.hidden = false;
+  box.innerHTML = `<h3>Este cliente tem mais ${n === 1 ? "1 caso" : `${n} casos`} à espera</h3>
+    <p>${reply ? "Lê o resumo de cada um. Os que ficarem marcados fecham quando esta resposta sair, sem enviar mais nenhum email." : "Lê o resumo de cada um."}</p><ul></ul>`;
+  for (const o of others) {
+    const x = o.x, li = document.createElement("li"), can = reply && !locked(x), order = x.msg?.order_name || x.k?.order_name;
+    li.innerHTML = `<label>${can ? `<input type="checkbox">` : ""}<span><b>${esc([CATEGORY[cat(x)], order].filter(Boolean).join(", "))}</b><span class="muted small"> recebido a ${esc(fmtDate(when(x)))}</span>${when(x) > when(entry.x) ? `<b class="newer">Mais recente do que este</b>` : ""}
+      <span class="sum">${esc(x.k ? short(x.k.summary) : x.msg?.customer_text || "")}</span></span></label><button class="btn" type="button">Abrir</button>`;
+    const pick = li.querySelector("input");
+    if (pick) { pick.checked = alike(x); if (pick.checked) entry.also.add(o); pick.onchange = () => (pick.checked ? entry.also.add(o) : entry.also.delete(o)); }
+    li.querySelector("button").onclick = () => show(o);
+    box.querySelector("ul").append(li);
+  }
 }
 
 // Número que o cliente escreveu, quando o sistema não conseguiu confirmar que a encomenda é dele.
@@ -1334,7 +1395,7 @@ function dealBox(box, k, issue, say) {
   draw();
 }
 
-function caseCard({ store, thread_id, row, k, msg, draft, same }, names, canSend, pending, locked, claude, translated, owner) {
+function caseCard({ store, thread_id, row, k, msg, draft, answered }, names, canSend, pending, locked, claude, translated, owner) {
   const can = canSend && !locked;
   const art = document.createElement("article");
   art.className = "case";
@@ -1357,8 +1418,8 @@ function caseCard({ store, thread_id, row, k, msg, draft, same }, names, canSend
       <button class="btn see-all" type="button" aria-expanded="false" aria-controls="${id}h">Ver a conversa toda</button><div class="convo history" id="${id}h" hidden></div>`;
   art.innerHTML = `<div class="case-head"><div class="grow"><h2>${esc(who)}</h2>
         <div class="chips">${k?.urgent ? `<span class="chip red">Urgente</span>` : ""}<span class="chip">${esc(CATEGORY[k?.category || msg?.category] || "Outro")}</span>${old ? `<span class="chip amber">Resposta com ${age} dias</span>` : ""}</div></div>
-      ${k && !locked ? `<button class="btn close-case" title="Fecha o caso sem enviar nada">Marcar como resolvido</button>` : ""}</div>
-    ${same > 1 ? `<p class="todo">Este cliente tem ${same} conversas à espera. Responde só a uma e marca as outras como resolvidas, para não receber a mesma resposta ${same} vezes.</p>` : ""}
+      ${k && !locked ? `<button class="btn close-case" title="Fecha o caso sem enviar nada">Marcar como resolvido</button>` : ""}
+      ${answered ? `<div class="same"><h3>Já respondeste a este cliente sobre esta encomenda</h3><p>Foi a ${esc(fmtDate(answered.finished_at))}, noutro email dele, depois de receberes este.</p><details class="mail"><summary>Ler a resposta que enviaste</summary><div class="quote mine">${esc(answered.reply_text || "")}</div></details>${k && !locked ? `<button class="btn close-case" type="button">Fechar este caso sem responder</button>` : ""}</div>` : `<div class="same" hidden></div>`}</div>
     <section class="step what"><h3>${k ? "O que se passa" : "O que o cliente pergunta"}</h3>
       ${k ? `<div><p class="lead">${esc(what)}</p>${more.length ? `<p class="rest">${esc(more.join(" "))}</p>` : ""}</div><details class="mail"><summary>Ler o email do cliente</summary>${customer}</details>` : `<div>${customer}</div>`}</section>
     <section class="step decide"${k ? "" : " hidden"}><h3>O que tens de fazer</h3>
