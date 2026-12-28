@@ -2,7 +2,7 @@
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-T7fKOffkX6vB3rYP0kzBT3B9QYLjjrqUzzI/Kt3P8bM='; connect-src https://oswrflktvgxrnghmvzdy.supabase.co; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-fwGDBKfkzbRvRRTAJ6UjVRpI7QhJtmiaG3xuDIernws='; connect-src https://oswrflktvgxrnghmvzdy.supabase.co; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
@@ -1741,25 +1741,25 @@ async function billsFor(y, m) {
       const f = lisbonDayUtc(by, bm, bd);
       if (f > from) from = f;
     }
-    const [sent, caseRows] = await Promise.all([
-      q(sb.from("outgoing").select("*", { count: "exact", head: true }).eq("store", s.slug).in("kind", ["sent", "sent_manual"]).gte("created_at", from).lt("created_at", end)),
-      q(sb.from("cases").select("thread_id").eq("store", s.slug).gte("created_at", from).lt("created_at", end)),
-    ]);
-    const ncases = new Set(caseRows.map((r) => r.thread_id)).size;
+    const day = (iso, plus = 0) => { const [y, m, d] = iso.split("-").map(Number); return lisbonDayUtc(y, m, d + plus); };
+    // Até emails_from os emails são grátis e conta-se um caso por cliente; depois, um por conversa. É a regra do servidor.
+    const count = async (a, b) => {
+      const free = s.config.emails_from ? day(s.config.emails_from) : "", paid = free > a ? free : a;
+      const [emails, rows] = await Promise.all([
+        paid < b ? q(sb.from("outgoing").select("*", { count: "exact", head: true }).eq("store", s.slug).in("kind", ["sent", "sent_manual"]).gte("created_at", paid).lt("created_at", b)) : 0,
+        q(sb.from("cases").select(free > a ? "thread_id, created_at, case_json" : "thread_id").eq("store", s.slug).gte("created_at", a).lt("created_at", b)),
+      ]);
+      const early = free > a ? rows.filter((r) => r.created_at < free) : [], seen = new Set(early.map((r) => r.thread_id));
+      const people = new Set(early.map((r) => String(JSON.parse(r.case_json).customer_email || r.thread_id).toLowerCase()));
+      return [emails, people.size + new Set((early.length ? rows.filter((r) => r.created_at >= free) : rows).map((r) => r.thread_id).filter((t) => !seen.has(t))).size];
+    };
+    const [sent, ncases] = await count(from, end);
     let discount = 0;
     const pct = Number(s.config.first_month_discount_pct || 0);
     if (pct && s.config.billing_from) {
-      const [dy, dm, dd] = s.config.billing_from.split("-").map(Number);
-      const w0 = lisbonDayUtc(dy, dm, dd);
-      const w1 = new Date(new Date(w0).getTime() + 30 * 86400000).toISOString().replace("Z", "+00:00");
+      const w0 = day(s.config.billing_from), w1 = s.config.discount_until ? day(s.config.discount_until, 1) : day(s.config.billing_from, 30);
       const a = w0 > from ? w0 : from, b = w1 < end ? w1 : end;
-      if (a < b) {
-        const [ds, dc] = await Promise.all([
-          q(sb.from("outgoing").select("*", { count: "exact", head: true }).eq("store", s.slug).in("kind", ["sent", "sent_manual"]).gte("created_at", a).lt("created_at", b)),
-          q(sb.from("cases").select("thread_id").eq("store", s.slug).gte("created_at", a).lt("created_at", b)),
-        ]);
-        discount = { pct, base: ds, cases: new Set(dc.map((r) => r.thread_id)).size };
-      }
+      if (a < b) { const [base, cases] = await count(a, b); discount = { pct, base, cases }; }
     }
     const plan = plans[s.config.billing_plan] || { email: 0, case: 0 };
     const pe = Number(s.config.price_per_email ?? plan.email), pc = Number(s.config.price_per_case ?? plan.case);
