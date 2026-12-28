@@ -2,7 +2,7 @@
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-jJawPhnk53VZbPEKOtxhCcd4f7wfykbICMZi7JSacj4='; connect-src https://oswrflktvgxrnghmvzdy.supabase.co; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-kt3WceO7oNlbGKo/VztnZzpxbwXkXdO+O6M2xoxiqFE='; connect-src https://oswrflktvgxrnghmvzdy.supabase.co; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
@@ -99,6 +99,9 @@
   .same { flex: 1 1 100%; min-width: 0; padding: 16px 18px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--amber-tint); } .same h3 { font-size: 16px; } .same > p { margin-top: 4px; max-width: 78ch; } .same .btn { flex: none; }
   .same ul { list-style: none; margin: 10px 0 0; padding: 0; } .same li { display: flex; gap: 14px; align-items: flex-start; padding: 12px 0 0; margin-top: 12px; border-top: 1px solid var(--line); } .same label { display: flex; gap: 12px; flex: 1; min-width: 0; cursor: pointer; } .same input { flex: none; width: 18px; height: 18px; margin-top: 3px; } .same .newer { display: block; color: var(--amber); font-size: 13px; } .item .open > .chip { justify-self: start; align-self: flex-start; margin: 3px 0; } .same .sum { display: block; margin-top: 3px; } .same details { margin: 10px 0; } .same details + .btn { margin-top: 2px; }
   .owner { min-width: 0; } .owner .btn { max-width: 100%; white-space: normal; }
+  .photos { margin-top: 16px; } .photos h4 { margin: 0 0 8px; font-size: 14.5px; } .shots { display: flex; flex-wrap: wrap; gap: 10px; } .shots button { padding: 0; border: 1px solid var(--line); border-radius: var(--r-sm); overflow: hidden; background: none; cursor: zoom-in; } .shots img { display: block; width: 128px; height: 128px; object-fit: cover; }
+  dialog.shot { padding: 0; border: 0; background: none; max-width: 96vw; max-height: 96vh; text-align: center; } dialog.shot::backdrop { background: rgba(5, 12, 26, .85); } dialog.shot img { display: block; max-width: 96vw; max-height: 86vh; margin: 0 auto 10px; }
+  .supplier { margin-bottom: 18px; } .supplier h3 { font-size: 16px; } .supplier textarea { display: block; width: 100%; margin: 10px 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r-sm); background: #fff; color: inherit; font: inherit; }
   .twice { padding: 12px 14px; background: var(--amber-tint); border-bottom: 1px solid var(--line); font-size: 14.5px; } .twice .btn { width: 100%; margin-top: 8px; }
   .bulk { position: sticky; bottom: 0; background: #fff; border-top: 1px solid var(--line); padding: 10px 14px; }
   .bulk .btn { width: 100%; } .bulk .btn + .btn:not([hidden]) { margin-top: 8px; }
@@ -1398,6 +1401,29 @@ function dealBox(box, k, issue, say, info) {
   draw();
 }
 
+const supplierText = (order, address) => `Hi! Please change the shipping address of this order:\n\nOrder: ${order || "[order number]"}\nNew address:\n${address || "[new address]"}\n\nIf it has already shipped, please let me know. Thank you!`;
+
+// As fotos que o cliente anexou. O servidor vai buscá-las ao email da loja no minuto a seguir ao caso aparecer.
+async function showPhotos(box, store, thread_id) {
+  const rows = await q(sb.from("photos").select("id, name, data").eq("store", store).eq("thread_id", thread_id).order("id")).catch(() => []);
+  const seen = rows.filter((r) => /^[A-Za-z0-9+/=]+$/.test(r.data)), rest = rows.length - seen.length;
+  if (!box || !rows.length) return;
+  box.hidden = false;
+  box.innerHTML = `<h4>${seen.length ? (seen.length === 1 ? "1 foto do cliente" : `${seen.length} fotos do cliente`) : "Anexos do cliente"}</h4><div class="shots"></div>${rest ? `<p class="small muted">${rest === 1 ? "Há mais 1 ficheiro que não se vê aqui" : `Há mais ${rest} ficheiros que não se veem aqui`} (vídeo ou outro formato). Abre o email no correio da loja.</p>` : ""}`;
+  seen.forEach((r, i) => {
+    const b = document.createElement("button"), img = new Image();
+    b.type = "button"; b.setAttribute("aria-label", `Ampliar a foto ${i + 1}`);
+    img.alt = `Foto ${i + 1} enviada pelo cliente`; img.src = `data:image/jpeg;base64,${r.data}`;
+    b.append(img); box.querySelector(".shots").append(b);
+    b.onclick = () => {
+      const d = document.createElement("dialog"), big = img.cloneNode(), close = document.createElement("button");
+      d.className = "shot"; close.type = "button"; close.className = "btn"; close.textContent = "Fechar";
+      d.append(big, close); d.onclick = () => d.close(); d.onclose = () => { d.remove(); b.focus(); };
+      document.body.append(d); d.showModal();
+    };
+  });
+}
+
 function caseCard({ store, thread_id, row, k, msg, draft, answered }, names, canSend, pending, locked, claude, translated, owner) {
   const can = canSend && !locked;
   const art = document.createElement("article");
@@ -1424,7 +1450,7 @@ function caseCard({ store, thread_id, row, k, msg, draft, answered }, names, can
       ${k && !locked ? `<button class="btn close-case" title="Fecha o caso sem enviar nada">Marcar como resolvido</button>` : ""}
       ${answered ? `<div class="same"><h3>Já respondeste a este cliente sobre esta encomenda</h3><p>Foi a ${esc(fmtDate(answered.finished_at))}, noutro email dele, depois de receberes este.</p><details class="mail"><summary>Ler a resposta que enviaste</summary><div class="quote mine">${esc(answered.reply_text || "")}</div></details>${k && !locked ? `<button class="btn close-case" type="button">Fechar este caso sem responder</button>` : ""}</div>` : `<div class="same" hidden></div>`}</div>
     <section class="step what"><h3>${k ? "O que se passa" : "O que o cliente pergunta"}</h3>
-      ${k ? `<div><p class="lead">${esc(what)}</p>${more.length ? `<p class="rest">${esc(more.join(" "))}</p>` : ""}</div><details class="mail"><summary>Ler o email do cliente</summary>${customer}</details>` : `<div>${customer}</div>`}</section>
+      ${k ? `<div><p class="lead">${esc(what)}</p>${more.length ? `<p class="rest">${esc(more.join(" "))}</p>` : ""}<div class="photos" hidden></div></div><details class="mail"><summary>Ler o email do cliente</summary>${customer}</details>` : `<div>${customer}<div class="photos" hidden></div></div>`}</section>
     <section class="step decide"${k ? "" : " hidden"}><h3>O que tens de fazer</h3>
       ${locked ? `<p><b>Reembolsos, trocas e casos legais: só o Gonçalo responde a este caso.</b></p>` : ""}
       ${can && msg && claude && owner && NEGOTIATE.has(k?.category) ? `<div class="deal"><h3>Negociar primeiro</h3></div>` : ""}
@@ -1433,6 +1459,9 @@ function caseCard({ store, thread_id, row, k, msg, draft, answered }, names, can
         <label><input type="radio" name="${id}" value="owner_agreed"><b>Sim, o dono da loja já concordou</b><span class="muted small">Depois de enviar, fazes o reembolso na Shopify.</span></label></fieldset>
       <div class="todo mismatch" role="status" hidden><span></span><button class="btn" type="button"></button></div>
       <div class="owner-slot" hidden></div>
+      ${!locked && k && (decision.new_address || /\bmorada|endereço/i.test(`${k.summary} ${k.todo}`)) ? `<div class="supplier"><h3>Mensagem para o fornecedor</h3>
+        <p>${/enviada a /i.test(msg?.order_info || "") ? "Esta encomenda já foi enviada, por isso é provável que a morada já não dê para mudar. " : ""}${decision.new_address ? "Confirma a morada com o email do cliente antes de a enviares ao fornecedor." : "Copia a morada nova do email do cliente para aqui."}</p>
+        <textarea rows="7" aria-label="Mensagem para o fornecedor">${esc(supplierText(order, decision.new_address))}</textarea><button class="btn copy" type="button">Copiar</button> <span class="small muted" role="status"></span></div>` : ""}
       ${todo ? `<div class="todo-text"><p class="lead">${esc(todo)}</p>${steps.length ? `<div class="notes"><ul>${steps.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : ""}</div>` : ""}</section>
     ${can && msg ? `<form class="reply" id="${id}f"><section class="step"><h3>A resposta para o cliente</h3>
       ${old ? `<p class="todo">Esta resposta foi escrita há ${age} dias. Confirma na Shopify se ainda está certa antes de a enviar.</p>` : ""}
@@ -1454,6 +1483,12 @@ function caseCard({ store, thread_id, row, k, msg, draft, answered }, names, can
       ${mail ? `<div><dt>Cliente</dt><dd>${esc(mail)}</dd></div>` : ""}
       <div><dt>Loja</dt><dd>${esc(names[store] || store)}</dd></div></dl></aside>`;
   if (owner) { const slot = art.querySelector(".owner-slot"); slot.hidden = false; slot.replaceWith(ownerBox(art, { store, thread_id, k, msg }, owner)); }
+  const supplier = art.querySelector(".supplier");
+  if (supplier) supplier.querySelector(".copy").onclick = async () => {
+    const field = supplier.querySelector("textarea"), said = supplier.querySelector("[role=status]");
+    try { await navigator.clipboard.writeText(field.value); said.textContent = "Copiado. Cola no grupo do fornecedor."; }
+    catch { field.select(); said.textContent = "O browser não deixou copiar. O texto está selecionado: carrega em Ctrl + C."; }
+  };
   const seeAll = art.querySelector(".see-all"), history = art.querySelector(".history");
   seeAll.onclick = async () => {
     const open = history.hidden;
@@ -1506,6 +1541,7 @@ function caseCard({ store, thread_id, row, k, msg, draft, answered }, names, can
   // Quem abre um caso noutra língua quer lê-lo: a tradução pede-se sozinha, uma vez por email.
   art.opened = () => {
     art.opened = null;
+    showPhotos(art.querySelector(".photos"), store, thread_id);
     if (translated && !translated.length && msg?.message_id && lang && !inPt && !translating && customerPt?.hidden) translate();
   };
   // O que já foi traduzido fica à vista, sem pagar outra vez.
