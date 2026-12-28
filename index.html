@@ -2,7 +2,7 @@
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-kt3WceO7oNlbGKo/VztnZzpxbwXkXdO+O6M2xoxiqFE='; connect-src https://oswrflktvgxrnghmvzdy.supabase.co; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-N9aQ/duXmoxkGUX9oyjKLwZxXiZhKaJ+0pAdvvwAX74='; connect-src https://oswrflktvgxrnghmvzdy.supabase.co; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
@@ -1539,10 +1539,19 @@ function caseCard({ store, thread_id, row, k, msg, draft, answered }, names, can
   };
   art.querySelectorAll(".tr").forEach((b) => { b.onclick = translate; });
   // Quem abre um caso noutra língua quer lê-lo: a tradução pede-se sozinha, uma vez por email.
+  // Só se ficar aberto 2,5 segundos: ao responder a muitos de seguida, cada um que passava à frente punha mais uma tradução na fila.
+  const translateSoon = () => {
+    art.opened = null;
+    if (!translated || translated.length || !msg?.message_id || !lang || inPt) return;
+    setTimeout(() => {
+      if (!art.isConnected || art.querySelector(".sent") || translating || !customerPt?.hidden) return;
+      if (art.hidden) art.opened = translateSoon; else translate();
+    }, 2500);
+  };
   art.opened = () => {
     art.opened = null;
     showPhotos(art.querySelector(".photos"), store, thread_id);
-    if (translated && !translated.length && msg?.message_id && lang && !inPt && !translating && customerPt?.hidden) translate();
+    translateSoon();
   };
   // O que já foi traduzido fica à vista, sem pagar outra vez.
   const restoreTr = () => {
