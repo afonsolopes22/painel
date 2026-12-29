@@ -2,7 +2,7 @@
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-LAOEYDV507RvI7+gfT0J3EYSmVwhvn4hTfv4iFSXQWc='; connect-src https://oswrflktvgxrnghmvzdy.supabase.co; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-7UwwX37JrYQ4lHToWSWcAW+SjLZFjzaovmgtOX5uWCU='; connect-src https://oswrflktvgxrnghmvzdy.supabase.co; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
@@ -102,6 +102,7 @@
   .photos { margin-top: 16px; } .photos h4 { margin: 0 0 8px; font-size: 14.5px; } .shots { display: flex; flex-wrap: wrap; gap: 10px; } .shots button { padding: 0; border: 1px solid var(--line); border-radius: var(--r-sm); overflow: hidden; background: none; cursor: zoom-in; } .shots img { display: block; width: 128px; height: 128px; object-fit: cover; }
   dialog.shot { padding: 0; border: 0; background: none; max-width: 96vw; max-height: 96vh; text-align: center; } dialog.shot::backdrop { background: rgba(5, 12, 26, .85); } dialog.shot img { display: block; max-width: 96vw; max-height: 86vh; margin: 0 auto 10px; }
   .supplier { margin-bottom: 18px; } .supplier h3 { font-size: 16px; } .supplier textarea { display: block; width: 100%; margin: 10px 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r-sm); background: #fff; color: inherit; font: inherit; }
+  .agreed { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin-bottom: 14px; } .agreed p { margin: 6px 0 0; }
   .none { padding: 16px; margin: 0; } .none .btn { width: 100%; margin-top: 10px; }
   .twice { padding: 12px 14px; background: var(--amber-tint); border-bottom: 1px solid var(--line); font-size: 14.5px; } .twice .btn { width: 100%; margin-top: 8px; }
   .bulk { position: sticky; bottom: 0; background: #fff; border-top: 1px solid var(--line); padding: 10px 14px; }
@@ -1120,13 +1121,13 @@ async function loadQueue() {
   const [waiting, cases, offers, stores, draftRows, decisions, rewrites, translations, refunds, owners, sentReplies] = await Promise.all([
     q(sb.from("threads").select("store, thread_id").eq("status", "waiting_goncalo")),
     q(sb.from("cases").select("store, thread_id, created_at, case_json").order("created_at", { ascending: false }).limit(500)),
-    q(sb.from("accepted_offers").select("*").order("id", { ascending: false }).limit(20)),
+    q(sb.from("accepted_offers").select("*").order("id", { ascending: false }).limit(200)).then((r) => r.filter((o) => !o.refunded_at)),
     q(sb.from("stores").select("slug, config")),
     q(sb.from("outgoing").select("store, thread_id, created_at, body").eq("kind", "draft").gte("created_at", since).order("created_at", { ascending: false }).limit(500)),
     // Sem a tabela, o servidor ainda não tem a versão que envia o que aqui se aprova: mostram-se só os casos.
     q(sb.from("approvals").select("*").order("id", { ascending: false }).limit(20)).catch(() => null),
     q(sb.from("rewrites").select("*").order("id", { ascending: false }).limit(100)).catch(() => null),
-    q(sb.from("translations").select("*").order("id", { ascending: false }).limit(200)).catch(() => null),
+    q(sb.from("translations").select("*").order("id", { ascending: false }).limit(600)).catch(() => null),
     q(sb.from("refund_requests").select("*").order("id", { ascending: false }).limit(200)).catch(() => null),
     q(sb.from("clients").select("name, stores")).catch(() => null),
     q(sb.from("approvals").select("store, thread_id, reply_text, finished_at").eq("status", "sent").order("id", { ascending: false }).limit(500)).catch(() => []),
@@ -1199,9 +1200,15 @@ async function viewCases() {
       ${(decisions || []).map((d) => { const [label, tone] = decisionChip(d); return `<tr><td><span class="chip ${tone}">${esc(label)}</span></td><td>${esc(d.result || "O servidor está a tratar disto.")}</td><td>${esc(d.requested_by)}</td>
         <td class="hide-sm">${esc(names[d.store] || d.store)}</td><td class="num muted small">${esc(fmtDate(d.requested_at))}</td></tr>`; }).join("")}
       </tbody></table></div>
-    <div data-pane="offers" class="panel scroll" hidden><table><thead><tr><th>Encomenda</th><th>Cliente</th><th class="hide-sm">Loja</th><th class="num">Desconto aceite</th><th class="num">A reembolsar</th><th class="num">Quando</th></tr></thead><tbody>
-      ${offers.map((o) => `<tr><td><b>${esc(o.order_name)}</b></td><td>${esc(o.customer_email)}</td><td class="hide-sm">${esc(names[o.store] || o.store)}</td><td class="num">${o.pct} %</td><td class="num"><b>${esc(o.amount)} ${esc(o.currency)}</b></td><td class="num muted small">${esc(fmtDate(o.created_at))}</td></tr>`).join("")}
-      </tbody></table></div>`;
+    <div data-pane="offers" class="panel scroll" hidden><table><thead><tr><th>Encomenda</th><th>Cliente</th><th class="hide-sm">Loja</th><th class="num">Desconto aceite</th><th class="num">A reembolsar</th><th class="num">Quando</th><th></th></tr></thead><tbody>
+      ${offers.map((o) => `<tr><td><b>${esc(o.order_name)}</b></td><td>${esc(o.customer_email)}</td><td class="hide-sm">${esc(names[o.store] || o.store)}</td><td class="num">${o.pct} %</td><td class="num"><b>${esc(o.amount)} ${esc(o.currency)}</b></td><td class="num muted small">${esc(fmtDate(o.created_at))}</td><td class="num">${role === "admin" && "refunded_at" in o ? `<button class="btn" type="button" data-offer="${o.id}">Já reembolsei</button>` : ""}</td></tr>`).join("")}
+      </tbody></table>${offers.some((o) => "refunded_at" in o) ? `<p class="muted small" style="margin:0;padding:12px 18px 16px;max-width:none">Faz o reembolso na Shopify. O sistema vê sozinho que foi feito e tira-o daqui em cerca de 5 minutos.</p>` : ""}</div>`;
+  wrap.querySelectorAll("[data-offer]").forEach((b) => b.onclick = async () => {
+    const o = offers.find((x) => x.id === Number(b.dataset.offer));
+    if (!confirm(`Já devolveste ${o.amount} ${o.currency} na encomenda ${o.order_name}? Sai desta lista. O botão não faz o reembolso.`)) return;
+    b.disabled = true;
+    try { await q(sb.rpc("offer_done", { p_id: o.id })); b.closest("tr").remove(); } catch (e) { b.disabled = false; fail(e); }
+  });
   wrap.querySelectorAll("[data-tab]").forEach((b) => b.onclick = () => {
     wrap.querySelectorAll("[data-tab]").forEach((x) => x.setAttribute("aria-selected", x === b));
     wrap.querySelectorAll("[data-pane]").forEach((p) => p.hidden = p.dataset.pane !== b.dataset.tab);
@@ -1230,7 +1237,19 @@ async function viewCases() {
       translations && msg && translations.filter((t) => t.store === x.store && t.message_id === msg.message_id),
       role === "admin" && refunds && owners && k && { last: refunds.find((f) => f.store === x.store && f.thread_id === x.thread_id && f.status !== "cancelled"), names: owners.filter((c) => c.stores.includes(x.store)).map((c) => c.name || "o dono") }) };
     entry.art.hidden = true;
-    entry.art.addEventListener("sent", () => { item.classList.add("done"); item.querySelector(".pick")?.remove(); const c = item.querySelector(".l1 > span"); c.className = "chip teal"; c.textContent = "Enviado"; closeSame(entry); });
+    const chip = item.querySelector(".l1 > span"), before = [chip.className, chip.textContent], mark = (cls, t) => { chip.className = "chip " + cls; chip.textContent = t; };
+    entry.art.addEventListener("sending", (ev) => {
+      entry.busy = true; mark("amber", "A enviar"); const pick = item.querySelector(".pick"); if (pick) { pick.checked = false; pick.disabled = true; refreshBulk(); }
+      if (ev.detail.stay || entry.art.hidden) return;
+      const free = (o) => !o.busy && !o.item.hidden, at = entries.indexOf(entry), next = entries.slice(at + 1).find(free) || entries.slice(0, at).find(free);
+      if (next) { show(next, inbox.classList.contains("reading")); next.item.scrollIntoView({ block: "nearest" }); }
+    });
+    entry.art.addEventListener("notsent", () => {
+      if (!entry.busy) return;
+      entry.busy = false; const pick = item.querySelector(".pick"); if (pick) pick.disabled = false;
+      if (entry.art.hidden) mark("red", "Não saiu"); else [chip.className, chip.textContent] = before;
+    });
+    entry.art.addEventListener("sent", () => { entry.busy = true; item.classList.add("done"); item.querySelector(".pick")?.remove(); const c = item.querySelector(".l1 > span"); c.className = "chip teal"; c.textContent = "Enviado"; closeSame(entry); });
     item.querySelector(".open").onclick = () => show(entry);
     item.querySelector(".pick")?.addEventListener("change", refreshBulk);
     entries.push(entry); box.append(item); detail.append(entry.art);
@@ -1304,7 +1323,7 @@ async function viewCases() {
   dropBtn.onclick = async () => {
     const list = picked(true);
     if (!confirm(`Apagar ${list.length} ${list.length === 1 ? "rascunho" : "rascunhos"}? Nada é enviado aos clientes.`)) return;
-    dropBtn.disabled = true; dropBtn.textContent = "A apagar. Demora até 1 minuto…";
+    dropBtn.disabled = true; dropBtn.textContent = "A apagar. Demora uns segundos…";
     await Promise.all(list.map((e) => e.art.dropDraft()));
     if (!wrap.isConnected) return;
     for (const e of list) if (e.art.dataset.dropped) leave(e);
@@ -1480,7 +1499,8 @@ function caseCard({ store, thread_id, row, k, msg, draft, answered }, names, can
       ${k ? `<div><p class="lead">${esc(what)}</p>${more.length ? `<p class="rest">${esc(more.join(" "))}</p>` : ""}<div class="photos" hidden></div></div><details class="mail"><summary>Ler o email do cliente</summary>${customer}</details>` : `<div>${customer}<div class="photos" hidden></div></div>`}</section>
     <section class="step decide"${k ? "" : " hidden"}><h3>O que tens de fazer</h3>
       ${locked ? `<p><b>Reembolsos, trocas e casos legais: só o Gonçalo responde a este caso.</b></p>` : ""}
-      ${can && msg && claude && owner && NEGOTIATE.has(k?.category) ? `<div class="deal"><h3>Negociar primeiro</h3></div>` : ""}
+      ${k && decision.accepted_pct != null ? `<div class="agreed"><h3>O cliente já aceitou ${esc(String(decision.accepted_pct))} %</h3><p>A resposta em baixo já o confirma: lê e envia. Depois faz tu o reembolso${partOf(k.order_total, decision.accepted_pct) ? ` de <b>${esc(partOf(k.order_total, decision.accepted_pct))}</b>` : ""} na Shopify.</p></div>` : ""}
+      ${can && msg && claude && owner && NEGOTIATE.has(k?.category) && decision.accepted_pct == null ? `<div class="deal"><h3>Negociar primeiro</h3></div>` : ""}
       <fieldset class="refund choices" hidden><legend>Vais devolver o dinheiro todo${k?.order_total ? ` (${esc(k.order_total)})` : ""}?</legend>
         <label><input type="radio" name="${id}" value="not_full"><b>Não</b><span class="muted small">Ou só uma parte. A resposta não promete o dinheiro todo.</span></label>
         <label><input type="radio" name="${id}" value="owner_agreed"><b>Sim, o dono da loja já concordou</b><span class="muted small">Depois de enviar, fazes o reembolso na Shopify.</span></label></fieldset>
@@ -1545,10 +1565,10 @@ function caseCard({ store, thread_id, row, k, msg, draft, answered }, names, can
     if (t.reply_pt && replyPt && (t.reply_text || "").trim() === current()) showReplyPt(t.reply_pt, t.reply_text);
   };
   const waitTranslated = async (rowId) => {
-    translating = true; refreshTr(); saySmall("A traduzir. Demora até 1 minuto…");
+    translating = true; refreshTr(); saySmall("A traduzir. Demora uns segundos…");
     const started = Date.now();
     for (;;) {
-      await new Promise((r) => setTimeout(r, 3000));
+      await new Promise((r) => setTimeout(r, 1000));
       if (!art.isConnected) return;
       const [t] = await q(sb.from("translations").select("*").eq("id", rowId));
       if (t.status === "done") { translating = false; showTranslated(t); saySmall(""); refreshTr(); return; }
@@ -1562,7 +1582,11 @@ function caseCard({ store, thread_id, row, k, msg, draft, answered }, names, can
     try {
       const [t] = await q(sb.from("translations").insert({ store, thread_id, message_id: msg.message_id, reply_text: current() || null, requested_by: me }).select());
       await waitTranslated(t.id);
-    } catch (e) { failTr(e); }
+    } catch (e) {
+      // O servidor já a estava a fazer, adiantada: espera-se por essa.
+      const [open] = /translations_one_open/.test(e.message) ? await q(sb.from("translations").select("id").eq("store", store).eq("thread_id", thread_id).in("status", ["pending", "working"]).limit(1)).catch(() => []) : [];
+      if (open) waitTranslated(open.id).catch(failTr); else failTr(e);
+    }
   };
   art.querySelectorAll(".tr").forEach((b) => { b.onclick = translate; });
   // Quem abre um caso noutra língua quer lê-lo: a tradução pede-se sozinha, uma vez por email.
@@ -1591,7 +1615,8 @@ function caseCard({ store, thread_id, row, k, msg, draft, answered }, names, can
   const form = art.querySelector("form"), text = form.querySelector("textarea.answer"), refund = art.querySelector(".refund"), decide = art.querySelector(".decide"), go2 = art.querySelector(".go2"), todoText = art.querySelector(".todo-text");
   const send = art.querySelector(".send"), reject = art.querySelector(".reject"), say = art.querySelector(".say");
   const answer = () => refund.hidden ? null : refund.querySelector("input:checked")?.value || null;
-  let working = false, writing = false, asked = Boolean(decision.full_refund), promises = asked;
+  let working = false, writing = false, asked = Boolean(decision.full_refund), promises = asked && decision.accepted_pct == null;
+  if (decision.accepted_pct != null) refund.querySelector('[value="not_full"]').checked = true; // aceitou uma parte: não é o dinheiro todo
   if (art.dataset.owner) refund.querySelector('[value="owner_agreed"]').checked = true; // o dono já respondeu na área dele
   const pt = replyPt, tellBox = form.querySelector(".tell textarea"), write = form.querySelector(".write"), wrote = form.querySelector(".wrote");
   const deal = art.querySelector(".deal");
@@ -1628,10 +1653,10 @@ function caseCard({ store, thread_id, row, k, msg, draft, answered }, names, can
   const tell = (msgText, cls = "muted") => { say.className = "small say " + cls; say.textContent = msgText; };
   go2.onclick = () => { decide.scrollIntoView({ block: "center", behavior: "smooth" }); refund.classList.remove("look"); void refund.offsetWidth; refund.classList.add("look"); refund.querySelector("input").focus({ preventScroll: true }); };
   const follow = async (reqId) => {
-    working = true; refresh(); tell("O servidor está a tratar disto. Demora até 1 minuto…");
+    working = true; refresh(); tell("A enviar. Demora uns segundos…");
     const started = Date.now();
     for (;;) {
-      await new Promise((r) => setTimeout(r, 3000));
+      await new Promise((r) => setTimeout(r, 1000));
       if (!art.isConnected) return;
       const [d] = await q(sb.from("approvals").select("*").eq("id", reqId));
       if (d.status === "sent") {
@@ -1640,7 +1665,7 @@ function caseCard({ store, thread_id, row, k, msg, draft, answered }, names, can
         return;
       }
       if (d.status === "rejected") { working = false; art.dataset.dropped = "1"; text.value = original = ""; kept = null; pt.hidden = true; replyPtOf = null; refreshTr(); text.placeholder = k ? "Rascunho apagado. Escreve outra resposta ou marca o caso como resolvido." : "Rascunho apagado. Podes escrever outra resposta; se não, isto sai da lista."; reject?.remove(); tell(d.result, "ok"); refresh(); return; }
-      if (d.status === "failed") { working = false; if (d.result === REFUND_QUESTION) asked = true; tell(d.result, "err"); refresh(); return; }
+      if (d.status === "failed") { working = false; if (d.result === REFUND_QUESTION) asked = true; tell(d.result, "err"); refresh(); art.dispatchEvent(new Event("notsent")); return; }
       if (Date.now() - started > 5 * 60000) { tell("O servidor não está a responder. O pedido fica guardado e segue quando ele voltar: não carregues outra vez.", "err"); return; }
     }
   };
@@ -1649,6 +1674,8 @@ function caseCard({ store, thread_id, row, k, msg, draft, answered }, names, can
     try {
       const [d] = await q(sb.from("approvals").insert({ store, thread_id, message_id: msg.message_id, action, reply_text: action === "approve" ? text.value : null,
         refund: action === "approve" ? answer() : null, requested_by: me }).select());
+      // Não é preciso ficar a ver sair. Com dinheiro a devolver fica-se aqui: a seguir há um reembolso a fazer na Shopify.
+      if (action === "approve") art.dispatchEvent(new CustomEvent("sending", { detail: { stay: answer() === "owner_agreed" || decision.accepted_pct != null } }));
       await follow(d.id);
     } catch (e) {
       working = false; refresh();
@@ -1681,10 +1708,10 @@ function caseCard({ store, thread_id, row, k, msg, draft, answered }, names, can
     if (w.note) say2(`Atenção: ${w.note}`, "todo"); else say2("Escrito. Confirma a tradução e envia, ou diz o que mudar.", "ok");
   };
   const waitWritten = async (rowId) => {
-    writing = true; refresh(); say2("O Claude está a escrever. Demora até 1 minuto…");
+    writing = true; refresh(); say2("O Claude está a escrever. Demora uns segundos…");
     const started = Date.now();
     for (;;) {
-      await new Promise((r) => setTimeout(r, 3000));
+      await new Promise((r) => setTimeout(r, 1000));
       if (!art.isConnected) return;
       const [w] = await q(sb.from("rewrites").select("*").eq("id", rowId));
       if (w.status === "done") { writing = false; tellBox.value = ""; showWritten(w); refresh(); return; }
