@@ -2,7 +2,7 @@
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-fwGDBKfkzbRvRRTAJ6UjVRpI7QhJtmiaG3xuDIernws='; connect-src https://oswrflktvgxrnghmvzdy.supabase.co; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-LAOEYDV507RvI7+gfT0J3EYSmVwhvn4hTfv4iFSXQWc='; connect-src https://oswrflktvgxrnghmvzdy.supabase.co; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
@@ -1742,16 +1742,16 @@ async function billsFor(y, m) {
       if (f > from) from = f;
     }
     const day = (iso, plus = 0) => { const [y, m, d] = iso.split("-").map(Number); return lisbonDayUtc(y, m, d + plus); };
-    // Até emails_from os emails são grátis e conta-se um caso por cliente; depois, um por conversa. É a regra do servidor.
+    // Até emails_from os emails são grátis e conta-se um caso por cliente; depois, um por conversa (ou sempre por cliente, com case_per_customer). É a regra do servidor.
     const count = async (a, b) => {
-      const free = s.config.emails_from ? day(s.config.emails_from) : "", paid = free > a ? free : a;
+      const free = s.config.emails_from ? day(s.config.emails_from) : "", paid = free > a ? free : a, one = Boolean(s.config.case_per_customer), byPerson = one || free > a;
       const [emails, rows] = await Promise.all([
         paid < b ? q(sb.from("outgoing").select("*", { count: "exact", head: true }).eq("store", s.slug).in("kind", ["sent", "sent_manual"]).gte("created_at", paid).lt("created_at", b)) : 0,
-        q(sb.from("cases").select(free > a ? "thread_id, created_at, case_json" : "thread_id").eq("store", s.slug).gte("created_at", a).lt("created_at", b)),
+        q(sb.from("cases").select(byPerson ? "thread_id, created_at, case_json" : "thread_id").eq("store", s.slug).gte("created_at", a).lt("created_at", b)),
       ]);
-      const early = free > a ? rows.filter((r) => r.created_at < free) : [], seen = new Set(early.map((r) => r.thread_id));
+      const early = byPerson ? rows.filter((r) => one || r.created_at < free) : [], seen = new Set(early.map((r) => r.thread_id));
       const people = new Set(early.map((r) => String(JSON.parse(r.case_json).customer_email || r.thread_id).toLowerCase()));
-      return [emails, people.size + new Set((early.length ? rows.filter((r) => r.created_at >= free) : rows).map((r) => r.thread_id).filter((t) => !seen.has(t))).size];
+      return [emails, people.size + new Set((one ? [] : early.length ? rows.filter((r) => r.created_at >= free) : rows).map((r) => r.thread_id).filter((t) => !seen.has(t))).size];
     };
     const [sent, ncases] = await count(from, end);
     let discount = 0;
