@@ -2,7 +2,7 @@
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-WEJTR7uDxF4drZxgJ9JkVBh2vALmra3oz/xTlCenb2U='; connect-src https://oswrflktvgxrnghmvzdy.supabase.co; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-cFyPuaPkkoFoekANDyB10lDeNvrTKOZiu6huU8gG9eM='; connect-src https://oswrflktvgxrnghmvzdy.supabase.co; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
@@ -1612,9 +1612,19 @@ function caseCard({ store, thread_id, row, k, msg, draft, answered }, names, can
     }
   };
   const failTr = (e) => { translating = false; refreshTr(); saySmall(/translations_one_open/.test(e.message) ? "Já está a ser traduzido. Espera um pouco e atualiza a página." : `Erro: ${e.message}`, "err"); };
+  // A lista pode estar aberta há muito. O servidor vai adiantando traduções: procuram-se antes de pedir outra igual.
+  const findTranslated = async () => {
+    const rows = await q(sb.from("translations").select("*").eq("store", store).eq("message_id", msg.message_id).in("status", ["done", "pending", "working"]).order("id"));
+    rows.filter((t) => t.status === "done").forEach(showTranslated);
+    refreshTr();
+    return rows.find((t) => t.status !== "done");
+  };
   const translate = async () => {
     translating = true; refreshTr();
     try {
+      const running = await findTranslated();
+      if (running) return await waitTranslated(running.id);
+      if (!customerPt?.hidden && (!replyPt || !current() || replyPtOf === current())) { translating = false; refreshTr(); return; }
       const [t] = await q(sb.from("translations").insert({ store, thread_id, message_id: msg.message_id, reply_text: current() || null, requested_by: me }).select());
       await waitTranslated(t.id);
     } catch (e) {
@@ -1629,6 +1639,7 @@ function caseCard({ store, thread_id, row, k, msg, draft, answered }, names, can
   const translateSoon = () => {
     art.opened = null;
     if (!translated || translated.length || !msg?.message_id || !lang || inPt) return;
+    findTranslated().catch(() => {}); // já feita: aparece logo
     setTimeout(() => {
       if (!art.isConnected || art.querySelector(".sent") || translating || !customerPt?.hidden) return;
       if (art.hidden) art.opened = translateSoon; else translate();
