@@ -2,7 +2,7 @@
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-7UwwX37JrYQ4lHToWSWcAW+SjLZFjzaovmgtOX5uWCU='; connect-src https://oswrflktvgxrnghmvzdy.supabase.co; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-WEJTR7uDxF4drZxgJ9JkVBh2vALmra3oz/xTlCenb2U='; connect-src https://oswrflktvgxrnghmvzdy.supabase.co; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
@@ -646,12 +646,13 @@ async function viewHome() {
 
 // ------------------------------------------------------------------ Lojas
 async function viewStores() {
-  const [stores, secrets, control, jobs, problems] = await Promise.all([
+  const [stores, secrets, control, jobs, problems, [installed]] = await Promise.all([
     q(sb.from("stores").select("slug, config").order("slug")),
     q(sb.from("store_secrets").select("slug, name, updated_at")),
     q(sb.from("control").select("scope, paused")),
     q(sb.from("jobs").select("*").order("id", { ascending: false }).limit(60)),
     q(sb.from("store_problems").select("store, error, since")),
+    q(sb.from("settings").select("value").eq("key", "version")), // sem isto, o servidor ainda não sabe atualizar-se
   ]);
   const paused = new Set(control.filter((c) => c.paused).map((c) => c.scope));
   const wrap = document.createElement("section");
@@ -705,6 +706,7 @@ async function viewStores() {
     el.querySelector('[data-act="edit"]').onclick = () => showForm(s, sec, secrets);
     list.append(el);
   }
+  if (installed?.value?.hash) list.append(serverCard(installed.value, jobs.find((j) => j.kind === "update_server")));
   wrap.querySelector("#new-store").onclick = () => showForm(null, [], secrets);
   wrap.querySelector("#pause-all").onclick = () => setPaused("*", !paused.has("*"));
   return wrap;
@@ -800,7 +802,9 @@ async function viewClients() {
 
 function jobHtml(job) {
   if (!job) return "";
-  const label = { check_store: "Teste de ligação", run_cycle: "Ronda" }[job.kind];
+  const label = { check_store: "Teste de ligação", run_cycle: "Ronda", update_server: "Atualização" }[job.kind];
+  if (job.kind === "update_server" && (job.status === "pending" || job.status === "running"))
+    return `<p class="muted small" role="status">Atualização pedida ${esc(ago(job.created_at))}. Demora entre 1 e 10 minutos, podes sair desta página.</p>`;
   if (job.status === "pending" || job.status === "running")
     return `<p class="muted small" role="status">${label} pedido ${ago(job.created_at)}. O servidor trata disto em menos de 1 minuto…</p>`;
   const ok = job.status === "done";
@@ -808,21 +812,52 @@ function jobHtml(job) {
     <pre class="out">${esc(job.result)}</pre></details>`;
 }
 
-async function requestJob(slug, kind, el) {
+async function requestJob(slug, kind, el, after) {
   try {
     const [job] = await q(sb.from("jobs").insert({ kind, store: slug, requested_by: me }).select());
     const box = el.querySelector(".job");
     box.innerHTML = jobHtml(job);
-    const started = Date.now();
-    const timer = setInterval(async () => {
-      const [fresh] = await q(sb.from("jobs").select("*").eq("id", job.id));
-      box.innerHTML = jobHtml(fresh);
-      if (fresh.status === "done" || fresh.status === "failed" || Date.now() - started > 5 * 60000) {
-        clearInterval(timer);
-        if (fresh.status === "pending") box.innerHTML = `<p class="err small">O servidor não respondeu em 5 minutos. Confirma que o horário automático está ligado (crontab deploy/crontab).</p>`;
-      }
-    }, 4000);
-  } catch (e) { fail(e); }
+    followJob(job, box, after);
+  } catch (e) { fail(e); after?.(); }
+}
+
+// Mostra o andamento até acabar. Uma atualização do servidor pode demorar vários minutos.
+function followJob(job, box, after) {
+  const started = Date.now(), minutes = job.kind === "update_server" ? 30 : 5;
+  const timer = setInterval(async () => {
+    if (!box.isConnected && Date.now() - started > 10000) { clearInterval(timer); return; }
+    const [fresh] = await q(sb.from("jobs").select("*").eq("id", job.id)).catch(() => []);
+    if (!fresh) return; // falha de rede: tenta-se na volta seguinte
+    box.innerHTML = jobHtml(fresh);
+    const over = fresh.status === "done" || fresh.status === "failed";
+    if (!over && Date.now() - started < minutes * 60000) return;
+    clearInterval(timer);
+    if (fresh.status === "pending") box.innerHTML = `<p class="err small">O servidor não respondeu em ${minutes} minutos. Confirma que o horário automático está ligado (crontab deploy/crontab).</p>`;
+    after?.(over && fresh);
+  }, 4000);
+}
+
+// A versão instalada e o botão que instala a mais recente.
+function serverCard(version, job) {
+  const el = document.createElement("article");
+  el.className = "panel store server";
+  el.innerHTML = `<div class="store-head"><h2>Servidor</h2><span class="grow"></span><button class="btn" type="button">Atualizar servidor</button></div>
+    <dl class="facts"><div><dt>Versão instalada</dt><dd>${esc(version.hash)}</dd></div><div><dt>Desde</dt><dd>${esc(fmtDate(version.at))}</dd></div></dl>
+    <div class="job">${jobHtml(job)}</div>`;
+  const button = el.querySelector("button");
+  const after = async (ended) => {
+    button.disabled = false;
+    if (!ended) return;
+    const [now] = await q(sb.from("settings").select("value").eq("key", "version")).catch(() => []);
+    el.replaceWith(serverCard(now?.value || version, ended));
+  };
+  button.onclick = () => {
+    if (!confirm("Instalar a versão mais recente? Demora entre 1 e 10 minutos e os envios continuam a funcionar. Se algum teste falhar, fica tudo como está.")) return;
+    button.disabled = true;
+    requestJob("*", "update_server", el, after);
+  };
+  if (job && (job.status === "pending" || job.status === "running")) { button.disabled = true; followJob(job, el.querySelector(".job"), after); }
+  return el;
 }
 
 async function setMode(store, mode) {
