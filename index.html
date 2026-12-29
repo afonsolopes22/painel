@@ -2,7 +2,7 @@
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-cFyPuaPkkoFoekANDyB10lDeNvrTKOZiu6huU8gG9eM='; connect-src https://oswrflktvgxrnghmvzdy.supabase.co; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-rWnvy031mWNb43mulp19HalBAODMqWmAewU2Wk3UNHo='; connect-src https://oswrflktvgxrnghmvzdy.supabase.co; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
@@ -704,6 +704,7 @@ async function viewStores() {
       if (confirm(what)) requestJob(s.slug, "run_cycle", el);
     };
     el.querySelector('[data-act="edit"]').onclick = () => showForm(s, sec, secrets);
+    if (job && (job.status === "pending" || job.status === "running")) followJob(job, el.querySelector(".job"));
     list.append(el);
   }
   if (installed?.value?.hash) list.append(serverCard(installed.value, jobs.find((j) => j.kind === "update_server")));
@@ -802,11 +803,12 @@ async function viewClients() {
 
 function jobHtml(job) {
   if (!job) return "";
-  const label = { check_store: "Teste de ligação", run_cycle: "Ronda", update_server: "Atualização" }[job.kind];
-  if (job.kind === "update_server" && (job.status === "pending" || job.status === "running"))
-    return `<p class="muted small" role="status">Atualização pedida ${esc(ago(job.created_at))}. Demora entre 1 e 10 minutos, podes sair desta página.</p>`;
-  if (job.status === "pending" || job.status === "running")
-    return `<p class="muted small" role="status">${label} pedido ${ago(job.created_at)}. O servidor trata disto em menos de 1 minuto…</p>`;
+  const [label, asked] = {
+    check_store: ["Teste de ligação", (when) => `Teste de ligação pedido ${when}. Demora menos de 1 minuto.`],
+    run_cycle: ["Ronda", (when) => `Ronda pedida ${when}. Com muitos emails pode demorar 20 minutos. Podes sair desta página, e não é preciso pedir outra vez.`],
+    update_server: ["Atualização", (when) => `Atualização pedida ${when}. Demora entre 1 e 10 minutos, podes sair desta página.`],
+  }[job.kind];
+  if (job.status === "pending" || job.status === "running") return `<p class="muted small" role="status">${esc(asked(ago(job.created_at)))}</p>`;
   const ok = job.status === "done";
   return `<details${ok ? "" : " open"}><summary class="small ${ok ? "ok" : "err"}">${label} ${ok ? "correu bem" : "falhou"} (${esc(fmtDate(job.finished_at))})</summary>
     <pre class="out">${esc(job.result)}</pre></details>`;
@@ -821,9 +823,9 @@ async function requestJob(slug, kind, el, after) {
   } catch (e) { fail(e); after?.(); }
 }
 
-// Mostra o andamento até acabar. Uma atualização do servidor pode demorar vários minutos.
+// Mostra o andamento até acabar. Uma ronda ou uma atualização do servidor podem demorar muitos minutos.
 function followJob(job, box, after) {
-  const started = Date.now(), minutes = job.kind === "update_server" ? 30 : 5;
+  const started = Date.now(), minutes = job.kind === "check_store" ? 5 : 30;
   const timer = setInterval(async () => {
     if (!box.isConnected && Date.now() - started > 10000) { clearInterval(timer); return; }
     const [fresh] = await q(sb.from("jobs").select("*").eq("id", job.id)).catch(() => []);
@@ -1818,12 +1820,14 @@ async function billsFor(y, m) {
     // Até emails_from os emails são grátis e conta-se um caso por cliente; depois, um por conversa (ou sempre por cliente, com case_per_customer). É a regra do servidor.
     const count = async (a, b) => {
       const free = s.config.emails_from ? day(s.config.emails_from) : "", paid = free > a ? free : a, one = Boolean(s.config.case_per_customer), byPerson = one || free > a;
-      const [emails, rows] = await Promise.all([
+      const [emails, all] = await Promise.all([
         paid < b ? q(sb.from("outgoing").select("*", { count: "exact", head: true }).eq("store", s.slug).in("kind", ["sent", "sent_manual"]).gte("created_at", paid).lt("created_at", b)) : 0,
-        q(sb.from("cases").select(byPerson ? "thread_id, created_at, case_json" : "thread_id").eq("store", s.slug).gte("created_at", a).lt("created_at", b)),
+        allRows(() => sb.from("cases").select("thread_id, created_at, case_json").eq("store", s.slug).gte("created_at", a).lt("created_at", b).order("created_at").order("message_id")),
       ]);
+      // Um aviso de "email não entregue" não é um cliente e não se cobra.
+      const rows = all.map((r) => ({ ...r, who: String(JSON.parse(r.case_json).customer_email || r.thread_id).toLowerCase() })).filter((r) => !/^(mailer-daemon|postmaster)@/.test(r.who));
       const early = byPerson ? rows.filter((r) => one || r.created_at < free) : [], seen = new Set(early.map((r) => r.thread_id));
-      const people = new Set(early.map((r) => String(JSON.parse(r.case_json).customer_email || r.thread_id).toLowerCase()));
+      const people = new Set(early.map((r) => r.who));
       return [emails, people.size + new Set((one ? [] : early.length ? rows.filter((r) => r.created_at >= free) : rows).map((r) => r.thread_id).filter((t) => !seen.has(t))).size];
     };
     const [sent, ncases] = await count(from, end);
@@ -1832,7 +1836,7 @@ async function billsFor(y, m) {
     if (pct && s.config.billing_from) {
       const w0 = day(s.config.billing_from), w1 = s.config.discount_until ? day(s.config.discount_until, 1) : day(s.config.billing_from, 30);
       const a = w0 > from ? w0 : from, b = w1 < end ? w1 : end;
-      if (a < b) { const [base, cases] = await count(a, b); discount = { pct, base, cases }; }
+      if (a < b) { const [base, cases] = a === from && b === end ? [sent, ncases] : await count(a, b); discount = { pct, base, cases }; }
     }
     const plan = plans[s.config.billing_plan] || { email: 0, case: 0 };
     const pe = Number(s.config.price_per_email ?? plan.email), pc = Number(s.config.price_per_case ?? plan.case);
