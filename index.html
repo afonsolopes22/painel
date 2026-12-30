@@ -2,7 +2,7 @@
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-qQ0V7lhBJetk5dw8Q6Ivujx21zb2N2gEsAQxrsu2Pm0=' 'sha256-ofbXP2OidgifxmeNGmmCzwjJtnfakacI8KUtXbvFIwM='; connect-src https://oswrflktvgxrnghmvzdy.supabase.co; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-qQ0V7lhBJetk5dw8Q6Ivujx21zb2N2gEsAQxrsu2Pm0=' 'sha256-FubEmArqLgyE2pERztycVPjQqUEZZm+ebxBpeBTv80k='; connect-src https://oswrflktvgxrnghmvzdy.supabase.co; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
@@ -163,7 +163,7 @@
   .reply textarea:focus { outline: 2px solid var(--teal); outline-offset: -1px; } .reply textarea.answer { flex: 1; border: 0; border-radius: 0 0 var(--r-sm) var(--r-sm); } .reply textarea.answer:focus { outline: 0; }
   .reply textarea:read-only { background: var(--sunk); color: var(--muted); }
   .tell h3 { margin-bottom: 6px; }
-  .ask { display: flex; gap: 10px; align-items: stretch; }
+  .ask { display: flex; gap: 10px; align-items: stretch; } .store .ask { max-width: 620px; } .store .ask .input { flex: 1; min-width: 0; }
   .reply .ask textarea { flex: 1; min-width: 0; min-height: 62px; max-height: 200px; padding: 10px 12px; }
   .ask .btn { align-self: flex-end; border-color: var(--teal); color: var(--teal-dark); }
   .wrote { margin-top: 8px; }
@@ -293,8 +293,9 @@
   .person { display: flex; gap: 10px 14px; align-items: center; padding: 16px 20px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
   .person:last-child { border-bottom: 0; }
   .owner { display: grid; gap: 10px; justify-items: start; } .owner form { display: grid; gap: 12px; width: 100%; max-width: 460px; background: var(--sunk); border-radius: var(--r-sm); padding: 16px; }
-  .owner label { display: grid; gap: 4px; font-weight: 500; } .owner .bar { display: flex; gap: 10px; flex-wrap: wrap; }
+  .owner label { display: grid; gap: 4px; font-weight: 500; min-width: 0; } .owner .input { width: 100%; min-width: 0; } .owner .bar { display: flex; gap: 10px; flex-wrap: wrap; }
   .person b { overflow-wrap: anywhere; }
+  .resends { display: grid; grid-template-columns: minmax(0, 1fr); gap: 26px; } .resends h2 { font-size: 17px; margin: 0 0 10px; } .resends .what-to { white-space: pre-line; } .resends .supplier, .resends .add .panel { margin: 0; padding: 16px 20px; } .resends .empty { padding: 26px 20px; } .resends .ask { flex-wrap: wrap; } .resends .ask .input { flex: 1 1 170px; min-width: 0; } .resends .add .panel { display: grid; gap: 10px; } .resends .add .ask { max-width: 460px; } .resends .add .owner:empty { display: none; } .resends a.btn { text-decoration: none; }
 
   .login { max-width: 420px; margin: 12vh auto; padding: 32px; }
   .login h1 { margin: 0 0 8px; }
@@ -742,14 +743,15 @@ async function viewHome() {
 
 // ------------------------------------------------------------------ Lojas
 async function viewStores() {
-  const [stores, secrets, control, jobs, problems, [installed]] = await Promise.all([
+  const [stores, secrets, control, jobs, problems, settings] = await Promise.all([
     q(sb.from("stores").select("slug, config").order("slug")),
     q(sb.from("store_secrets").select("slug, name, updated_at")),
     q(sb.from("control").select("scope, paused")),
     q(sb.from("jobs").select("*").order("id", { ascending: false }).limit(60)),
     q(sb.from("store_problems").select("store, error, since")),
-    q(sb.from("settings").select("value").eq("key", "version")), // sem isto, o servidor ainda não sabe atualizar-se
+    q(sb.from("settings").select("key, value").in("key", ["version", "tracking"])), // sem isto, o servidor ainda não sabe fazer uma coisa nem outra
   ]);
+  const installed = settings.find((r) => r.key === "version"), tracking = settings.find((r) => r.key === "tracking");
   const paused = new Set(control.filter((c) => c.paused).map((c) => c.scope));
   const wrap = document.createElement("section");
   wrap.innerHTML = `<div class="bar"><span class="grow muted">${stores.length} ${stores.length === 1 ? "loja ligada" : "lojas ligadas"}</span>
@@ -803,6 +805,7 @@ async function viewStores() {
     if (job && (job.status === "pending" || job.status === "running")) followJob(job, el.querySelector(".job"));
     list.append(el);
   }
+  if (tracking) list.append(trackingCard(tracking.value, secrets.some((x) => x.slug === "*" && x.name === "track17")));
   if (installed?.value?.hash) list.append(serverCard(installed.value, jobs.find((j) => j.kind === "update_server")));
   wrap.querySelector("#new-store").onclick = () => showForm(null, [], secrets);
   wrap.querySelector("#pause-all").onclick = () => setPaused("*", !paused.has("*"));
@@ -955,6 +958,44 @@ function serverCard(version, job) {
     requestJob("*", "update_server", el, after);
   };
   if (job && (job.status === "pending" || job.status === "running")) { button.disabled = true; followJob(job, el.querySelector(".job"), after); }
+  return el;
+}
+
+// Com a chave da 17TRACK, o servidor vê onde está cada pacote antes de responder. É uma só para todas as lojas, encriptada como as passwords.
+function trackingCard(state, saved) {
+  const el = document.createElement("article"), few = state.on && state.remain < 100;
+  el.className = "panel store";
+  el.innerHTML = `<div class="store-head"><h2>Tracking dos pacotes</h2>${state.on ? `<span class="chip ${few || state.error ? "amber" : "teal"}">${few ? "Pacotes a acabar" : "Ligado"}</span>` : saved ? `<span class="chip red">Não funciona</span>` : `<span class="chip">Desligado</span>`}<span class="grow"></span>
+      ${saved ? `<button class="btn danger" data-off type="button">Desligar</button>` : ""}</div>
+    ${state.on ? `<dl class="facts"><div><dt>Pacotes por usar na 17TRACK</dt><dd>${esc(String(state.remain))} de ${esc(String(state.total))}</dd></div><div><dt>Visto</dt><dd>${esc(fmtDate(state.at))}</dd></div></dl>` : `<p class="muted">O sistema vê onde está cada pacote antes de responder, e o painel mostra-o em cada caso. Cada pacote gasta uma unidade, uma só vez.</p>`}
+    ${state.error ? `<p class="err small">${esc(state.error.charAt(0).toUpperCase() + state.error.slice(1))}.</p>` : ""}
+    <form class="ask"><input class="input" type="password" autocomplete="off" required minlength="16" aria-label="Chave da 17TRACK" placeholder="${saved ? "Chave nova" : "Chave da 17TRACK"}"><button class="btn${saved ? "" : " primary"}" type="submit">${saved ? "Mudar a chave" : "Ligar"}</button></form>
+    <p class="muted small" role="status">A chave está na conta da 17TRACK API, em Settings, Security, Access Key. Autoriza lá também o IP do servidor: 5.222.22.48.</p>`;
+  const form = el.querySelector("form"), box = form.querySelector("input"), said = el.querySelector("[role=status]"), buttons = () => el.querySelectorAll("button, input");
+  // O servidor confirma a chave no minuto a seguir.
+  const wait = async (since, off) => {
+    for (const end = Date.now() + 150000; Date.now() < end && el.isConnected;) {
+      await new Promise((r) => setTimeout(r, 4000));
+      const [now] = await q(sb.from("settings").select("value").eq("key", "tracking")).catch(() => []);
+      if (now && (off ? !now.value.on && !now.value.error : now.value.at > since)) { el.replaceWith(trackingCard(now.value, !off)); return; }
+    }
+    buttons().forEach((b) => { b.disabled = false; }); said.className = "err small"; said.textContent = "Ficou guardada, mas o servidor ainda não a confirmou. Volta a esta página daqui a uns minutos.";
+  };
+  form.onsubmit = async (ev) => {
+    ev.preventDefault();
+    buttons().forEach((b) => { b.disabled = true; }); said.className = "muted small"; said.textContent = "A guardar. O servidor confirma a chave dentro de um minuto…";
+    try {
+      const since = nowIso();
+      await q(sb.from("store_secrets").upsert({ slug: "*", name: "track17", ciphertext: await encrypt(await publicKey(), box.value.trim()), updated_at: since }));
+      box.value = ""; await wait(since);
+    } catch (e) { buttons().forEach((b) => { b.disabled = false; }); said.className = "err small"; said.textContent = `Não foi guardada: ${e.message}`; }
+  };
+  const offBtn = el.querySelector("[data-off]");
+  if (offBtn) offBtn.onclick = async () => {
+    if (!confirm("Desligar o tracking? As respostas continuam a sair, mas o sistema deixa de saber onde está cada pacote.")) return;
+    buttons().forEach((b) => { b.disabled = true; }); said.textContent = "A desligar…";
+    try { await q(sb.from("store_secrets").delete().eq("slug", "*").eq("name", "track17")); await wait("", true); } catch (e) { fail(e); }
+  };
   return el;
 }
 
@@ -1251,7 +1292,7 @@ const byThread = (rows) => { const m = new Map(); for (const r of rows) { const 
 // O que está à espera de alguém: casos e respostas prontas. Usado em Casos e na Visão geral.
 async function loadQueue() {
   const since = new Date(Date.now() - DRAFT_DAYS * 86400000).toISOString().replace("Z", "+00:00");
-  const [waiting, open, heads, offers, stores, decisions, refunds, owners, sentReplies, settings] = await Promise.all([
+  const [waiting, open, heads, offers, stores, decisions, refunds, owners, sentReplies, settings, resends] = await Promise.all([
     allRows(() => sb.from("threads").select("store, thread_id").eq("status", "waiting_goncalo").order("store").order("thread_id")),
     allRows(() => sb.from("threads").select("store, thread_id").eq("status", "open").order("store").order("thread_id")),
     allRows(() => sb.from("outgoing").select("store, thread_id, created_at").eq("kind", "draft").gte("created_at", since).order("created_at", { ascending: false }).order("message_id")),
@@ -1263,6 +1304,8 @@ async function loadQueue() {
     q(sb.from("clients").select("name, stores")).catch(() => null),
     q(sb.from("approvals").select("store, thread_id, reply_text, finished_at").eq("status", "sent").order("id", { ascending: false }).limit(500)).catch(() => []),
     q(sb.from("settings").select("key, value").in("key", ["owner_rules", "parcel_notes"])).catch(() => []),
+    // Sem a tabela (null), o servidor ainda não sabe de reenvios.
+    role === "admin" ? q(sb.from("resends").select("*").is("cancelled_at", null).order("id", { ascending: false }).limit(300)).catch(() => null) : null,
   ]);
   const setting = (key) => settings.find((r) => r.key === key)?.value;
   const canSend = decisions !== null;
@@ -1295,9 +1338,17 @@ async function loadQueue() {
     .map((d) => ({ store: d.store, thread_id: d.thread_id, draft: d, msg: messages.get(key(d)) }));
   // Caso reaberto: a nossa última resposta já é depois do email do cliente. O que sair agora é mais um email.
   for (const x of items) { const s = lastSent.get(key(x)); if (s && x.msg && s.created_at > (x.msg.received_at || x.msg.claimed_at)) x.again = s; }
-  // Pacotes que vimos parados no tracking: {"loja": {"#JS1P": {"seen": "2026-12-30", "note": "…"}}}.
-  const parcels = setting("parcel_notes") || {};
-  for (const x of items) x.parcel = parcels[x.store]?.[x.msg?.order_name || x.k.order_name];
+  // Onde está cada pacote: a 17TRACK, vista pelo servidor. Enquanto não houver chave, os que vimos parados à mão:
+  // {"loja": {"#JS1P": {"seen": "2026-12-30", "note": "…"}}}.
+  const parcels = setting("parcel_notes") || {}, orderOf = (x) => x.msg?.order_name || x.k?.order_name;
+  const live = await inChunks([...new Set([...items, ...ready].map(orderOf).filter(Boolean))], (part) => q(sb.from("parcels").select("store, order_name, number, state, summary, stuck, checked_at").in("order_name", part).order("shipped_at", { ascending: false }).limit(1000))).catch(() => []);
+  for (const x of [...items, ...ready]) {
+    x.resend = resends?.find((r) => r.store === x.store && (r.thread_id === x.thread_id || r.order_name === orderOf(x)));
+    x.where = live.filter((r) => r.summary && r.store === x.store && r.order_name === orderOf(x));
+    if (x.resend?.tracking) x.where = x.where.filter((r) => r.number === x.resend.tracking);
+    const still = x.where.find((r) => r.stuck);
+    x.parcel = still ? { seen: still.checked_at, note: still.summary } : x.where.length || x.resend?.tracking ? undefined : parcels[x.store]?.[orderOf(x)];
+  }
   for (const x of [...items, ...ready]) perCustomer.set(mailOf(x), (perCustomer.get(mailOf(x)) || 0) + 1);
   // Respostas que já saíram para o mesmo cliente e a mesma encomenda, noutra conversa.
   const about = (store, mail, order) => mail && order ? [store, mail, order].join("|").toLowerCase() : "", answered = new Map(), answeredMsg = byThread(answeredRows);
@@ -1319,11 +1370,12 @@ async function loadQueue() {
     if (w.status === "done") texts.set(id, [...(texts.get(id) || []), w]);
   }
   const rules = Object.fromEntries(stores.map((s) => [s.slug, setting("owner_rules")?.[(s.config.client_name || "").trim()]]));
-  return { items, ready, offers, decisions, canSend, names, key, msgRows, busy, stores, written, texts, translations, refunds, owners, rules };
+  return { items, ready, offers, decisions, canSend, names, key, msgRows, busy, stores, written, texts, translations, refunds, owners, rules, resends };
 }
 
+let restoreTab = "";
 async function viewCases() {
-  const { items, ready, offers, decisions, canSend, names, key, msgRows, busy, written, texts, translations, refunds, owners, rules } = await loadQueue();
+  const { items, ready, offers, decisions, canSend, names, key, msgRows, busy, written, texts, translations, refunds, owners, rules, resends } = await loadQueue();
   const wrap = document.createElement("section");
   // Reembolsos e trocas são só do admin. As regras verdadeiras estão na base de dados e no servidor.
   const adminOnly = new Set();
@@ -1332,7 +1384,8 @@ async function viewCases() {
     if (ADMIN_ONLY.includes(m.category) || (m.category === "cancelamento" && m.action !== "enviar") || d.full_refund || d.offered_pct != null || d.accepted_pct != null) adminOnly.add(key(m));
   }
   const locked = (x) => role !== "admin" && adminOnly.has(key(x));
-  const tabs = [["todo", `Por responder (${items.length + ready.length})`], decisions?.length && ["log", "Últimas decisões"], offers.length && ["offers", "Reembolsos a fazer"]].filter(Boolean);
+  const toSend = (resends || []).filter((r) => !r.sent_at).length;
+  const tabs = [["todo", `Por responder (${items.length + ready.length})`], decisions?.length && ["log", "Últimas decisões"], offers.length && ["offers", "Reembolsos a fazer"], resends && ["resends", `Reenvios${toSend ? ` (${toSend})` : ""}`]].filter(Boolean);
   wrap.innerHTML = `${tabs.length > 1 ? `<div class="bar"><div class="seg" role="tablist" aria-label="Casos">${tabs.map(([t, l], n) => `<button role="tab" data-tab="${t}" aria-selected="${!n}">${l}</button>`).join("")}</div></div>` : ""}
     <div data-pane="todo">${items.length + ready.length ? `<div class="bar"><input id="find-case" class="input grow" type="search" placeholder="Email, nome, encomenda ou loja" aria-label="Procurar nos casos"></div>
       <div class="panel inbox"><div class="list">
@@ -1351,6 +1404,7 @@ async function viewCases() {
     <div data-pane="offers" class="panel scroll" hidden><table><thead><tr><th>Encomenda</th><th>Cliente</th><th class="hide-sm">Loja</th><th class="num">Desconto aceite</th><th class="num">A reembolsar</th><th class="num">Quando</th><th></th></tr></thead><tbody>
       ${offers.map((o) => `<tr><td><b>${esc(o.order_name)}</b></td><td>${esc(o.customer_email)}</td><td class="hide-sm">${esc(names[o.store] || o.store)}</td><td class="num">${o.pct} %</td><td class="num"><b>${esc(o.amount)} ${esc(o.currency)}</b></td><td class="num muted small">${esc(fmtDate(o.created_at))}</td><td class="num">${role === "admin" && "refunded_at" in o ? `<button class="btn" type="button" data-offer="${o.id}">Já reembolsei</button>` : ""}</td></tr>`).join("")}
       </tbody></table>${offers.some((o) => "refunded_at" in o) ? `<p class="muted small" style="margin:0;padding:12px 18px 16px;max-width:none">Faz o reembolso na Shopify. O sistema vê sozinho que foi feito e tira-o daqui em cerca de 5 minutos.</p>` : ""}</div>`;
+  if (resends) { const pane = document.createElement("div"); pane.dataset.pane = "resends"; pane.hidden = true; resendPane(pane, resends, names); wrap.append(pane); }
   wrap.querySelectorAll("[data-offer]").forEach((b) => b.onclick = async () => {
     const o = offers.find((x) => x.id === Number(b.dataset.offer));
     if (!confirm(`Já devolveste ${o.amount} ${o.currency} na encomenda ${o.order_name}? Sai desta lista. O botão não faz o reembolso.`)) return;
@@ -1362,6 +1416,7 @@ async function viewCases() {
     wrap.querySelectorAll("[data-pane]").forEach((p) => p.hidden = p.dataset.pane !== b.dataset.tab);
     fitInbox();
   });
+  if (restoreTab) { const b = wrap.querySelector(`[data-tab="${restoreTab}"]`); restoreTab = ""; if (b) setTimeout(() => b.click()); }
   const inbox = wrap.querySelector(".inbox");
   if (!inbox) return wrap;
 
@@ -1379,11 +1434,11 @@ async function viewCases() {
     item.className = "item";
     item.innerHTML = `${(k || canSend) && !locked(x) ? `<input type="checkbox" class="pick" aria-label="Selecionar ${esc(who)}">` : ""}<button class="open">
       <span class="l1"><b>${esc(who)}</b>${k?.urgent ? `<span class="chip red">Urgente</span>` : days >= OLD_DAYS ? `<span class="chip amber">há ${days} dias</span>` : `<span class="muted small">${esc(ago(x.row?.created_at || draft?.created_at))}</span>`}</span>
-      <span class="l2">${esc([CATEGORY[k?.category || msg?.category], order].filter(Boolean).join(" · "))}</span>${x.parcel ? `<span class="chip amber">Pacote parado na China</span>` : ""}${x.answered ? `<span class="chip teal">Já respondeste a este cliente</span>` : x.same > 1 ? `<span class="chip">${x.same} casos deste cliente</span>` : ""}
+      <span class="l2">${esc([CATEGORY[k?.category || msg?.category], order].filter(Boolean).join(" · "))}</span>${x.resend && !x.resend.sent_at ? `<span class="chip ${x.resend.asked_at ? "" : "amber"}">${x.resend.asked_at ? "Reenvio pedido" : "Reenvio por pedir"}</span>` : x.parcel ? `<span class="chip amber">Pacote parado na China</span>` : ""}${x.answered ? `<span class="chip teal">Já respondeste a este cliente</span>` : x.same > 1 ? `<span class="chip">${x.same} casos deste cliente</span>` : ""}
       <span class="l2">${esc(k ? short(k.summary) : msg?.customer_text || "")}</span></button>`;
     const entry = { x, item, ready: !k, art: caseCard(x, names, canSend, busy.get(key(x)), locked(x), written && { last: written.get(x.store + "|" + msg?.message_id), all: texts.get(x.store + "|" + msg?.message_id) || [] },
       translations && msg && translations.filter((t) => t.store === x.store && t.message_id === msg.message_id),
-      role === "admin" && refunds && owners && k && { last: refunds.find((f) => f.store === x.store && f.thread_id === x.thread_id && f.status !== "cancelled"), names: owners.filter((c) => c.stores.includes(x.store)).map((c) => c.name || "o dono"), rules: rules[x.store] }) };
+      role === "admin" && refunds && owners && k && { last: refunds.find((f) => f.store === x.store && f.thread_id === x.thread_id && f.status !== "cancelled"), names: owners.filter((c) => c.stores.includes(x.store)).map((c) => c.name || "o dono"), rules: rules[x.store] }, Boolean(resends) && Boolean(k)) };
     entry.art.hidden = true;
     const chip = item.querySelector(".l1 > span"), before = [chip.className, chip.textContent], mark = (cls, t) => { chip.className = "chip " + cls; chip.textContent = t; };
     entry.art.addEventListener("sending", (ev) => {
@@ -1522,6 +1577,87 @@ function decisionChip(d) {
 
 // Reembolsos: pede-se o OK ao dono na área dele, em vez de por mensagem.
 const REASONS = { danificado: "Damaged item", nao_recebida: "Parcel not received", logistica: "Lost in transit", cancelamento: "Cancelled before shipping", devolucao: "Return", troca: "Wrong item", reclamacao: "Complaint" };
+// Reenvios: o que prometemos enviar outra vez. Marca-se no caso, pede-se ao fornecedor tudo de uma vez e, com o tracking novo, o cliente é avisado.
+const RESEND_WHY = {
+  wrong: ["Veio o artigo errado", "the customer received the wrong item"], damaged: ["Veio com defeito ou danificado", "the item arrived damaged or faulty"],
+  size: ["Quer outro tamanho ou cor", "the customer needs a different size or colour"], lost: ["O pacote perdeu-se", "the parcel was lost on the way"], never_left: ["O pacote nunca saiu do armazém", "the parcel never left the warehouse"],
+};
+const RESEND_FOR = { danificado: "damaged", troca: "size", nao_recebida: "lost" };
+const PROMISES_ANOTHER = /\b(?:já )?(?:reenvi(?:ámos?|amos?|aremos)|vamos reenviar|(?:enviámos|vamos enviar|enviaremos|enviar)(?:-lhe)?(?:-emos)? (?:de novo|(?:um |uma )?(?:outr|nov)[oa]s? )|(?:confirmamos|está confirmada|foi aprovada) a? ?troca)/i;
+const itemsIn = (lines) => lines.filter((x) => /^\d+ x /.test(x));
+const resendText = (rows, names) => `Hi! Please send ${rows.length > 1 ? "these replacements" : "this replacement"}:\n\n${rows.map((r, i) => `${rows.length > 1 ? `${i + 1}. ` : ""}Order ${r.order_name} (${names[r.store] || r.store})\nSend: ${r.what.split("\n").map((x) => x.trim()).filter(Boolean).join(", ")}\nReason: ${RESEND_WHY[r.reason]?.[1] || "-"}`).join("\n\n")}\n\nThe address is the same as in ${rows.length > 1 ? "each" : "the"} order. Please send me the new tracking number${rows.length > 1 ? " for each one" : ""}. Thank you!`;
+
+function resendForm(target, items, why, done, back) {
+  const form = document.createElement("form");
+  form.innerHTML = `<h3>Marcar reenvio</h3>
+    <label>O que é para enviar?<textarea class="input" name="what" rows="${Math.max(2, items.length)}" required minlength="3" maxlength="1000">${esc(items.join("\n"))}</textarea></label>
+    <p class="muted small">Se for outro tamanho ou cor, muda aqui. Apaga o que não é para enviar.</p>
+    <label>Porquê?<select class="input" name="reason">${Object.entries(RESEND_WHY).map(([id, [label]]) => `<option value="${id}"${id === why ? " selected" : ""}>${label}</option>`).join("")}</select></label>
+    <div class="bar"><button class="btn primary" type="submit">Marcar reenvio</button><button class="btn" type="button">Voltar</button></div><p class="err small" role="alert"></p>`;
+  form.querySelector('[type="button"]').onclick = back;
+  form.onsubmit = async (ev) => {
+    ev.preventDefault();
+    const data = Object.fromEntries(new FormData(form)), go = form.querySelector('[type="submit"]'); go.disabled = true;
+    try { done((await q(sb.from("resends").insert({ ...target, what: data.what.trim(), reason: data.reason, created_by: me }).select()))[0]); }
+    catch (e) { go.disabled = false; form.querySelector(".err").textContent = /one_open/.test(e.message) ? "Este cliente já tem um reenvio por acabar. Vê em Reenvios." : `Erro: ${e.message}`; }
+  };
+  return form;
+}
+
+function resendBox(box, target, lines, why, last) {
+  const show = (r) => {
+    box.dataset.marked = "1";
+    const [label, tone, when] = r.sent_at ? ["Reenviado", "teal", `Seguiu a ${fmtDate(r.sent_at)}, com o tracking ${r.tracking}.`] : r.asked_at ? ["Reenvio pedido", "", `Pedido ao fornecedor a ${fmtDate(r.asked_at)}. Falta o tracking novo.`] : ["Reenvio por pedir", "amber", "Falta pedir ao fornecedor: está na lista Reenvios, em cima."];
+    box.innerHTML = `<h3>Reenvio</h3><p><span class="chip ${tone}">${label}</span> ${esc(when)}</p><p class="muted">${esc(r.what)}</p>${r.sent_at ? `<button class="btn" type="button">Marcar outro reenvio</button>` : ""}`;
+    box.querySelector("button")?.addEventListener("click", open);
+  };
+  const ask = () => {
+    delete box.dataset.marked;
+    box.innerHTML = `<button class="btn" type="button">Marcar reenvio</button><p class="muted small">Vais enviar outro artigo a este cliente? Fica numa lista até o fornecedor o enviar. O cliente não recebe nada agora.</p>`;
+    box.querySelector("button").onclick = open;
+  };
+  const open = () => { box.innerHTML = ""; box.append(resendForm(target, itemsIn(lines), why, (r) => { show(r); box.dispatchEvent(new Event("marked", { bubbles: true })); }, () => last ? show(last) : ask())); box.querySelector("textarea").focus(); };
+  if (last) show(last); else ask();
+}
+
+function resendPane(pane, rows, names) {
+  const todo = rows.filter((r) => !r.sent_at && !r.asked_at).reverse(), asked = rows.filter((r) => !r.sent_at && r.asked_at).reverse(), sent = rows.filter((r) => r.sent_at).slice(0, 40);
+  const line = (r, actions) => `<div class="person re" data-id="${r.id}"><div class="grow"><b>${esc(r.order_name)}</b> ${esc(r.customer_name || r.customer_email || "")}<br><span class="what-to">${esc(r.what)}</span><br><span class="muted small">${esc(RESEND_WHY[r.reason]?.[0] || "")}, ${esc(names[r.store] || r.store)}. Marcado ${esc(ago(r.created_at))}.</span></div>${actions}</div>`;
+  const drop = `<button class="btn danger" type="button" data-do="cancel">Tirar da lista</button>`;
+  pane.innerHTML = `<div class="resends">
+    <section><h2>Por pedir ao fornecedor (${todo.length})</h2><div class="panel">${todo.length ? `${todo.map((r) => line(r, drop)).join("")}
+      <div class="supplier"><h3>Mensagem para o fornecedor</h3><p class="muted small">Leva tudo o que falta pedir. Junta as fotos quando o artigo veio errado ou com defeito.</p>
+        <textarea rows="9" aria-label="Mensagem para o fornecedor">${esc(resendText(todo, names))}</textarea><div class="bar"><button class="btn copy" type="button">Copiar</button><button class="btn primary" type="button" data-asked>Já pedi ${todo.length > 1 ? "todos" : ""}</button><span class="small muted" role="status"></span></div></div>` : `<p class="empty">Nada por pedir. Marca um reenvio dentro de um caso, ou acrescenta uma encomenda em baixo.</p>`}</div></section>
+    <section><h2>Pedidos, à espera do tracking novo (${asked.length})</h2><div class="panel">${asked.map((r) => { const d = daysSince(r.asked_at); return line(r, `<form class="ask"><input class="input" name="tracking" required pattern="[A-Za-z0-9\\-]{5,50}" maxlength="50" placeholder="Tracking novo" aria-label="Tracking novo da ${esc(r.order_name)}"><button class="btn" type="submit">Já seguiu</button></form><span class="chip ${d > 3 ? "amber" : ""}">${d ? `Pedido há ${d} ${d === 1 ? "dia" : "dias"}` : "Pedido hoje"}</span>${drop}`); }).join("") || `<p class="empty">Nenhum.</p>`}</div>
+      ${asked.length ? `<p class="muted small note">Com o tracking novo, o Claude escreve o email a avisar o cliente e o caso volta a Por responder, para o leres e enviares.</p>` : ""}</section>
+    ${sent.length ? `<section><h2>Já seguiram</h2><div class="panel">${sent.map((r) => line(r, `<a class="btn" href="https://t.17track.net/en#nums=${encodeURIComponent(r.tracking || "")}" target="_blank" rel="noopener noreferrer">Ver onde está</a><span class="muted small">Seguiu a ${esc(fmtDate(r.sent_at))}</span>`)).join("")}</div></section>` : ""}
+    <section class="add"><h2>Acrescentar uma encomenda</h2><div class="panel"><form class="ask find"><input class="input" name="order" required placeholder="Número da encomenda" aria-label="Número da encomenda"><button class="btn" type="submit">Procurar</button></form><p class="small" role="status"></p><div class="owner"></div></div></section></div>`;
+  const fresh = () => { restoreTab = "resends"; render(); };
+  const run = async (b, what, args) => { b.disabled = true; try { await q(sb.rpc(what, args)); fresh(); } catch (e) { b.disabled = false; fail(e); } };
+  pane.querySelectorAll('[data-do="cancel"]').forEach((b) => b.onclick = () => { const r = rows.find((x) => x.id === Number(b.closest(".re").dataset.id)); if (confirm(`Tirar o reenvio da ${r.order_name} da lista?${r.asked_at ? " Já foi pedido ao fornecedor: avisa-o também." : ""}`)) run(b, "resend_cancel", { p_id: r.id }); });
+  const copy = pane.querySelector(".copy");
+  if (copy) copy.onclick = async () => {
+    const field = pane.querySelector(".supplier textarea"), said = pane.querySelector(".supplier [role=status]");
+    try { await navigator.clipboard.writeText(field.value); said.textContent = "Copiado. Cola no grupo do fornecedor e depois carrega em Já pedi."; } catch { field.select(); said.textContent = "O texto está selecionado: carrega em Ctrl + C."; }
+  };
+  const all = pane.querySelector("[data-asked]"); if (all) all.onclick = () => run(all, "resends_asked", { p_ids: todo.map((r) => r.id) });
+  pane.querySelectorAll(".re form.ask").forEach((f) => f.onsubmit = (ev) => { ev.preventDefault(); run(f.querySelector("button"), "resend_sent", { p_id: Number(f.closest(".re").dataset.id), p_tracking: f.tracking.value.trim() }); });
+  const find = pane.querySelector("form.find"), say = pane.querySelector(".add [role=status]"), slot = pane.querySelector(".add .owner");
+  find.onsubmit = async (ev) => {
+    ev.preventDefault(); slot.innerHTML = ""; say.className = "small muted"; say.textContent = "A procurar…";
+    const wanted = searchText(find.order.value);
+    try {
+      const found = (await q(sb.from("messages").select("store, thread_id, order_name, order_info, customer_email, claimed_at").ilike("order_name", `%${wanted}%`).order("claimed_at", { ascending: false }).limit(50))).filter((m) => m.order_name.replace(/^#/, "").toLowerCase() === wanted);
+      if (!wanted || !found.length) { say.className = "small err"; say.textContent = "Não encontrei essa encomenda nos emails tratados. Confirma o número."; return; }
+      const m = found.find((x) => itemsIn((x.order_info || "").split("\n")).length) || found[0];
+      const [c] = await q(sb.from("cases").select("case_json").eq("store", m.store).eq("thread_id", m.thread_id).order("created_at", { ascending: false }).limit(1));
+      const name = c ? realName(JSON.parse(c.case_json).customer_name, m) : m.customer_email;
+      say.textContent = `${m.order_name}, ${name || m.customer_email}, ${names[m.store] || m.store}`;
+      slot.append(resendForm({ store: m.store, thread_id: m.thread_id, order_name: m.order_name, customer_email: m.customer_email, customer_name: name || null }, itemsIn((m.order_info || "").split("\n")), "wrong", fresh, () => { slot.innerHTML = ""; say.textContent = ""; }));
+    } catch (e) { say.className = "small err"; say.textContent = `Erro: ${e.message}`; }
+  };
+}
+
 function ownerBox(art, { store, thread_id, k, msg }, owner) {
   const box = document.createElement("div"); box.className = "owner";
   const showLast = (f) => {
@@ -1589,13 +1725,21 @@ const isDoubled = (info) => { const names = (info || "").split("\n").filter((x) 
 // O resumo é escrito por nós, em português. "O reembolso não chegou à conta" e "não recebeu resposta" são outra coisa.
 const NOT_ARRIVED = /(?:não|nunca) (?:a |o |lhe |me )?(?:chegou(?! à conta)|chegaram|foi entregue|foram entregues|foi recebid|entregue|recebid)|(?:não|nunca) recebeu(?! (?:ainda )?(?:o |a |nenhum |nenhuma |qualquer )?(?:dinheiro|reembolso|valor|resposta|fatura|email|código|pagamento|confirmação))|por (?:chegar|entregar)|sem (?:a |o )?(?:receber(?! resposta)|entrega)|em trânsito|tracking (?:parou|parad|sem)|não têm (?:o |a )?(?:pacote|encomenda)/i;
 // Há quantos dias foi enviada uma encomenda que ainda não chegou. null = já chegou, ou ainda não saiu.
-const daysWaiting = (k, info) => { const sent = [...(info || "").matchAll(/Enviada a (\d\d)\/(\d\d)\/(\d{4})/g)].map(([, d, m, y]) => `${y}-${m}-${d}`).sort().at(-1); return sent && NOT_ARRIVED.test(`${k.summary || ""} ${k.todo || ""}`) ? daysSince(sent) : null; };
+const daysSent = (info) => { const sent = [...(info || "").matchAll(/Enviada a (\d\d)\/(\d\d)\/(\d{4})/g)].map(([, d, m, y]) => `${y}-${m}-${d}`).sort().at(-1); return sent ? daysSince(sent) : null; };
+const daysWaiting = (k, info) => NOT_ARRIVED.test(`${k.summary || ""} ${k.todo || ""}`) ? daysSent(info) : null;
 // Donos com regras próprias (settings.owner_rules, money_last): primeiro o código para a próxima encomenda, e o dinheiro só quando for justo.
 const RETURNS_OK = " (Nota para ti, não para o cliente: O dono da loja já aceitou as devoluções.)", NEXT_ORDER = "oferece o código de desconto de 25 % da ficha da loja para a próxima encomenda.";
-const SORRY_LATE = `${NEW_REPLY}A encomenda está atrasada. Pede desculpa pela demora e explica que não controlamos os prazos da transportadora. Diz quando foi enviada e dá o número de tracking e o link. Se o cliente pediu para desistir ou receber o dinheiro, confirma que recebemos o pedido e diz que pode devolver o artigo depois de o receber, nas condições da loja, e receber o dinheiro de volta. Como pedido de desculpa, ${NEXT_ORDER} Não ofereças dinheiro, não prometas uma data e não digas que não há reembolso.${NO_ADDRESS}${RETURNS_OK}`;
+const SORRY_LATE = (where = "") => `${NEW_REPLY}A encomenda está atrasada. ${where && `Fomos ver o tracking: ${where} Diz-lhe isto numa frase simples. `}Pede desculpa pela demora e explica que não controlamos os prazos da transportadora. Diz quando foi enviada e dá o número de tracking e o link. Se o cliente pediu para desistir ou receber o dinheiro, confirma que recebemos o pedido e diz que pode devolver o artigo depois de o receber, nas condições da loja, e receber o dinheiro de volta. Como pedido de desculpa, ${NEXT_ORDER} Não ofereças dinheiro, não prometas uma data e não digas que não há reembolso.${NO_ADDRESS}${RETURNS_OK}`;
 // 30/12/2026: 18 encomendas "enviadas" a 26/11 só tinham a etiqueta no tracking. A esses clientes não se diz que vêm a caminho.
 const STUCK_NOW = "o pacote ainda não saiu do armazém. Só aparece o registo da etiqueta, sem movimento.";
 const STUCK = (note = STUCK_NOW) => `${NEW_REPLY}Fomos ver o tracking: ${note} Pede desculpa e diz isto com franqueza, também por lhe termos dito que a encomenda vinha a caminho, se foi o caso. Não digas que a encomenda vem a caminho, nem que o atraso é da transportadora ou do Natal. Diz que pedimos ao armazém para encontrar o pacote e que lhe respondemos assim que tivermos resposta, com uma solução. Se o cliente pediu para desistir ou receber o dinheiro, confirma que recebemos o pedido e não digas que tem de esperar pela encomenda para a devolver. Dá o número de tracking e o link. Não prometas uma data nem o dinheiro, e não digas que não há reembolso. Não ofereças o código de desconto nem percentagens.${NO_ADDRESS}${RETURNS_OK}`;
+// O que dizer quando o tracking já responde ao cliente. "vai a caminho" fica com o pedido de desculpa pelo atraso.
+const TRACKED = {
+  pickup: ["Dizer onde o levantar", (t) => `${NEW_REPLY}Fomos ver o tracking do pacote: ${t} Diz-lhe onde está à espera dele, e que o levante o mais depressa possível, porque volta para trás se ninguém o for buscar.`],
+  failed: ["Dizer que tentaram entregar", (t) => `${NEW_REPLY}Fomos ver o tracking do pacote: ${t} Diz-lhe quando foi e que contacte os correios locais com o número de tracking, para combinar outra entrega ou o levantar.`],
+  delivered: ["Dizer que foi entregue", (t) => `${NEW_REPLY}Fomos ver o tracking do pacote: ${t} Diz-lhe a data. Pede-lhe que veja na caixa do correio, na portaria e com os vizinhos, e que fale com os correios locais com o número de tracking. Diz que nos escreva se mesmo assim não o encontrar.`],
+};
+const TRACKED_END = ` Dá o número de tracking e o link. Não ofereças dinheiro, não prometas uma data e não digas que não há reembolso.${NO_ADDRESS}`;
 const RETURN_AND_CODE = (faulty) => `${NEW_REPLY}Explica como se faz a devolução: prazo de devolução da ficha da loja, envio ${faulty ? "" : "pago pelo cliente e "}com tracking, número da encomenda dentro do pacote, guardar o comprovativo e mandar-nos o código de tracking. A morada é [MORADA DE DEVOLUÇÃO]. Diz que devolvemos o dinheiro para o método de pagamento original depois de recebermos o artigo ou a prova de envio. Vê na conversa se o cliente já tem o artigo: se a encomenda ainda não chegou, diz que a devolução se faz depois de a receber. Além disso, ${NEXT_ORDER} Não ofereças dinheiro para ficar com o artigo.${RETURNS_OK}`;
 // O que o cliente já recusou, lido do resumo ("recusou os 10 % e 15 %", "recusou a troca e os 30 %"). A 30/12/2026 voltámos a oferecer
 // a troca a uma cliente que já a tinha recusado. Cada recusa acaba no ponto ou onde a frase muda de assunto ("e aceita…", "e exige…").
@@ -1614,9 +1758,11 @@ const listed = (all) => all.length > 1 ? `${all.slice(0, -1).join(", ")} e ${all
 const FAIR = [[10, "Diferença pequena (cor, tecido), mas dá para usar."], [20, "Vê-se bem que é pior do que no site."], [35, "Muito diferente ou com um defeito, e quer ficar com ele. É o máximo."]];
 const FAIR_OFFER = (pct, sum) => `${NEW_REPLY}Pede desculpa por o artigo não estar como ele esperava. Se pediu para desistir ou receber o dinheiro, confirma que recebemos o pedido. Diz que, se quiser ficar com o artigo, lhe devolvemos ${pct} % do valor da encomenda (${sum}) e não precisa de enviar nada.${pct === 35 ? " Diz que é o máximo que podemos oferecer para ficar com o artigo." : ""} Diz também que, se preferir, pode devolver o artigo nas condições da loja e receber o dinheiro de volta. Pergunta-lhe o que prefere.${NO_ADDRESS}`;
 const RIGHT_ITEM = `${NEW_REPLY}Pede desculpa pelo erro. Oferece trocar o artigo pelo que ele encomendou, em bom estado e sem custos para o cliente. Pergunta-lhe se aceita a troca.${NO_ADDRESS}`;
-function dealBox(box, k, issue, say, info, owner, parcel, last) {
+function dealBox(box, k, issue, say, info, owner, parcel, last, where) {
   let kind = k.category === "danificado" || issue === "quality" ? "defeito" : "desist";
-  const codeFirst = Boolean(owner?.rules?.money_last), waited = daysWaiting(k, info), onlyLate = !NEGOTIATE.has(k.category);
+  // Com o tracking à vista, é ele que diz se o pacote já chegou. Sem ele, o que o cliente escreveu.
+  const claimed = daysWaiting(k, info), sentOn = daysSent(info);
+  const codeFirst = Boolean(owner?.rules?.money_last), waited = where && where.state !== "delivered" ? sentOn : claimed, onlyLate = !NEGOTIATE.has(k.category);
   const step = ([label, text], sum = "") => `<button class="btn" type="button" data-say="${esc(text)}">${esc(label)}${sum ? ` <span class="muted">${esc(sum)}</span>` : ""}</button>`;
   const no = refusals(k.summary), top = no.pcts.at(-1) || 0, said = [no.swap && "a troca", no.pcts.length ? listed(no.pcts.map((x) => `${x}%`)) : no.all && "as nossas ofertas"].filter(Boolean).join(" e ");
   const listen = () => box.querySelectorAll("[data-say]").forEach((b) => b.onclick = () => say(b.dataset.say));
@@ -1624,7 +1770,7 @@ function dealBox(box, k, issue, say, info, owner, parcel, last) {
   if (parcel) {
     const ready = /Fomos ver o tracking/.test(last?.instruction || "");
     box.innerHTML = `<h3>O pacote está parado na China</h3>
-      <p class="todo">Vimos o tracking a ${esc(parcel.seen.split("-").reverse().slice(0, 2).join("/"))}: ${esc(parcel.note)} Não digas ao cliente que vem a caminho nem que é por causa do Natal.</p>
+      <p class="todo">Vimos o tracking a ${esc(parcel.seen.slice(0, 10).split("-").reverse().slice(0, 2).join("/"))}: ${esc(parcel.note)} Não digas ao cliente que vem a caminho nem que é por causa do Natal.</p>
       ${ready ? "<p><b>A resposta em baixo já diz isto. Lê e envia.</b></p>" : ""}
       <div class="steps">${step([ready ? "Escrever outra vez" : "Dizer que está parado", STUCK(parcel.note)])}</div>
       <p class="muted small">Quando o fornecedor responder, diz em baixo ao Claude o que ficou decidido: novo envio ou reembolso.${k.category === "chargeback" ? " <b>Se a disputa já está aberta no banco, responde-lhe na Shopify e não reembolses enquanto não fechar.</b>" : ""}</p>`;
@@ -1649,8 +1795,9 @@ function dealBox(box, k, issue, say, info, owner, parcel, last) {
   const draw = () => {
     const d = DEALS[kind];
     const offers = onlyLate ? "" : d.steps.map((pct) => { const sum = partOf(k.order_total, pct); return sum ? step([`${pct}%`, d.offer(pct, sum)], sum) : ""; }).join("");
-    const first = [kind === "desist" && isDoubled(info) && ["Artigo a dobrar", DOUBLED], ...(waited == null && d.first || []), codeFirst && (waited == null ? ["Devolução e código", RETURN_AND_CODE(kind === "defeito")] : ["Pedir desculpa e dar o código", SORRY_LATE]), codeFirst && waited != null && ["Ainda não saiu do armazém", STUCK()]].filter(Boolean).map((x) => step(x)).join("");
-    box.innerHTML = `<h3>${onlyLate ? "Encomenda atrasada" : "Negociar primeiro"}</h3>${waited >= 30 && (codeFirst || !owner?.last) ? `<p class="todo">Foi enviada há ${waited} dias e ainda não chegou. ${codeFirst ? "Vê no tracking onde está: se já foi entregue, diz-lho; se nem saiu do armazém, fala com o fornecedor e usa o botão em baixo. Se o cliente ameaçar com o banco, pergunta ao fornecedor se devolve o custo por causa do atraso, e depois faz o reembolso." : "Pergunta primeiro ao dono, em baixo, se podes devolver o dinheiro todo."}</p>` : ""}
+    const tracked = waited != null && TRACKED[where?.state];
+    const first = [tracked && [tracked[0], tracked[1](where.summary) + TRACKED_END], kind === "desist" && isDoubled(info) && ["Artigo a dobrar", DOUBLED], ...(waited == null && d.first || []), codeFirst && (waited == null ? ["Devolução e código", RETURN_AND_CODE(kind === "defeito")] : !tracked && ["Pedir desculpa e dar o código", SORRY_LATE(where?.summary)]), codeFirst && waited != null && !where && ["Ainda não saiu do armazém", STUCK()]].filter(Boolean).map((x) => step(x)).join("");
+    box.innerHTML = `<h3>${onlyLate ? "Encomenda atrasada" : "Negociar primeiro"}</h3>${waited >= 30 && where?.state !== "delivered" && (codeFirst || !owner?.last) ? `<p class="todo">Foi enviada há ${waited} dias e ainda não chegou. ${codeFirst ? `${where ? `Tracking: ${esc(where.summary)}` : "Vê no tracking onde está: se já foi entregue, diz-lho; se nem saiu do armazém, fala com o fornecedor e usa o botão em baixo."} Se o cliente ameaçar com o banco, pergunta ao fornecedor se devolve o custo por causa do atraso, e depois faz o reembolso.` : "Pergunta primeiro ao dono, em baixo, se podes devolver o dinheiro todo."}</p>` : ""}
       ${onlyLate ? "" : `<div class="seg" role="group" aria-label="Motivo do cliente">${Object.entries(DEALS).map(([id, x]) => `<button type="button" data-kind="${id}" aria-pressed="${id === kind}">${x.name}</button>`).join("")}</div>`}
       ${said && !onlyLate ? `<p class="todo">Este cliente já recusou ${said}. Não ofereças o mesmo outra vez.</p>` : ""}
       <div class="steps">${first}${codeFirst ? "" : `${offers}${d.last ? step(d.last) : ""}`}</div>
@@ -1699,7 +1846,7 @@ const versions = () => {
   };
 };
 const repliedNote = (again) => `<h3>Já respondemos a este cliente</h3><p>Foi a ${esc(fmtDate(again.created_at))}. O que enviares agora segue como mais um email.</p>${again.body ? `<details class="mail"><summary>Ler a resposta que saiu</summary><div class="quote mine">${esc(again.body)}</div></details>` : ""}`;
-function caseCard({ store, thread_id, row, k, msg, draft, answered, again, parcel }, names, canSend, pending, locked, claude, translated, owner) {
+function caseCard({ store, thread_id, row, k, msg, draft, answered, again, parcel, where = [], resend }, names, canSend, pending, locked, claude, translated, owner, canResend) {
   const can = canSend && !locked;
   const art = document.createElement("article");
   art.className = "case";
@@ -1730,12 +1877,13 @@ function caseCard({ store, thread_id, row, k, msg, draft, answered, again, parce
     <section class="step decide"${k ? "" : " hidden"}><h3>O que tens de fazer</h3>
       ${locked ? `<p><b>Reembolsos, trocas e casos legais: só o Gonçalo responde a este caso.</b></p>` : ""}
       ${k && decision.accepted_pct != null ? `<div class="agreed"><h3>O cliente já aceitou ${esc(String(decision.accepted_pct))} %</h3><p>A resposta em baixo já o confirma: lê e envia. Depois faz tu o reembolso${partOf(k.order_total, decision.accepted_pct) ? ` de <b>${esc(partOf(k.order_total, decision.accepted_pct))}</b>` : ""} na Shopify.</p></div>` : ""}
-      ${can && msg && claude && owner && decision.accepted_pct == null && (parcel || NEGOTIATE.has(k?.category) || owner.rules?.money_last && LATE.has(k?.category) && daysWaiting(k, msg.order_info) != null) ? `<div class="deal"></div>` : ""}
+      ${can && msg && claude && owner && decision.accepted_pct == null && (parcel || NEGOTIATE.has(k?.category) || owner.rules?.money_last && LATE.has(k?.category) && (daysWaiting(k, msg.order_info) != null || where.some((r) => r.state !== "delivered"))) ? `<div class="deal"></div>` : ""}
       <fieldset class="refund choices" hidden><legend>Vais devolver o dinheiro todo${k?.order_total ? ` (${esc(k.order_total)})` : ""}?</legend>
         <label><input type="radio" name="${id}" value="not_full"><b>Não</b><span class="muted small">Ou só uma parte. A resposta não promete o dinheiro todo.</span></label>
         <label><input type="radio" name="${id}" value="owner_agreed"><b>Sim, o dono da loja já concordou</b><span class="muted small">Depois de enviar, fazes o reembolso na Shopify.</span></label></fieldset>
       <div class="todo mismatch" role="status" hidden><span></span><button class="btn" type="button"></button></div>
       <div class="owner-slot" hidden></div>
+      ${canResend && order ? `<div class="owner resend"></div>` : ""}
       ${!locked && k && (decision.new_address || /\bmorada|endereço/i.test(`${k.summary} ${k.todo}`)) ? `<div class="supplier"><h3>Mensagem para o fornecedor</h3>
         <p>${/enviada a /i.test(msg?.order_info || "") ? "Esta encomenda já foi enviada, por isso é provável que a morada já não dê para mudar. " : ""}${decision.new_address ? "Confirma a morada com o email do cliente antes de a enviares ao fornecedor." : "Copia a morada nova do email do cliente para aqui."}</p>
         <textarea rows="7" aria-label="Mensagem para o fornecedor">${esc(supplierText(order, decision.new_address))}</textarea><button class="btn copy" type="button">Copiar</button> <span class="small muted" role="status"></span></div>` : ""}
@@ -1748,6 +1896,7 @@ function caseCard({ store, thread_id, row, k, msg, draft, answered, again, parce
           <textarea class="answer" id="${id}" placeholder="${claude ? "Ainda não há resposta. Diz em baixo o que queres dizer, ou escreve aqui." : "Não há rascunho. Escreve aqui a resposta."}">${esc(draft?.body || "")}</textarea></div></div></div>
       ${claude ? `<div class="tell"><h3><label for="${id}t">${draft?.body ? "Queres mudar alguma coisa?" : "O que queres dizer ao cliente?"}</label></h3>
         <div class="ask"><textarea id="${id}t" rows="2" maxlength="1500" placeholder="Diz em português. Ex.: a encomenda foi extraviada, reenviamos"></textarea><button class="btn write" type="button"></button></div>
+        <p class="todo small promised" hidden>Esta resposta diz que vais enviar outro artigo. Marca o reenvio no passo 2, para não ficar esquecido.</p>
         <p class="small wrote muted" role="status">O Claude escreve o email outra vez, já na língua do cliente. Nada sai sem carregares em enviar.</p></div>` : ""}</section></form>
       <div class="bar send-bar"><button class="btn primary send" type="submit" form="${id}f">Enviar ao cliente</button><button class="go2" type="button" hidden>Falta decidir no passo 2</button>
         <span class="small say" role="status"></span>${draft ? `<button class="btn danger reject" type="button">Apagar rascunho</button>` : ""}</div>` : draft?.body ? `<section class="step draft-step"><h3>O rascunho</h3><div><div class="quote mine">${esc(draft.body)}</div><div class="pt reply-pt" hidden><b class="stale" hidden></b><p></p></div>${locked ? "" : `<p class="muted small note">Para o mudar ou enviar, abre a conversa no Gmail da loja.</p>`}</div></section>` : ""}
@@ -1757,9 +1906,12 @@ function caseCard({ store, thread_id, row, k, msg, draft, answered, again, parce
       ${claimed ? `<div><dt>Estado</dt><dd><span class="chip amber">Por confirmar</span></dd><dd class="muted small">Número indicado pelo cliente. O sistema não a encontrou com o email dele: vê na Shopify se é dele antes de dar informações.</dd></div>` : ""}
       ${first ? `<div><dt>Estado</dt><dd>${esc(first)}</dd></div>` : order ? `<div><dt>Estado</dt><dd class="muted">Não guardado, vê na Shopify</dd></div>` : ""}
       ${rest.length ? `<div><dt>Artigos e envio</dt><dd>${track(rest.join("\n"))}</dd></div>` : ""}
+      ${where.length ? `<div><dt>Onde está o pacote</dt>${where.map((r) => `<dd>${r.stuck ? `<span class="chip amber">Parado</span>\n` : ""}${esc(r.summary.charAt(0).toUpperCase() + r.summary.slice(1))}</dd>`).join("")}<dd class="muted small">Visto no tracking a ${esc(fmtDate(where[0].checked_at))}</dd></div>` : ""}
       ${mail ? `<div><dt>Cliente</dt><dd>${esc(mail)}</dd></div>` : ""}
       <div><dt>Loja</dt><dd>${esc(names[store] || store)}</dd></div></dl></aside>`;
   if (owner) { const slot = art.querySelector(".owner-slot"); slot.hidden = false; slot.replaceWith(ownerBox(art, { store, thread_id, k, msg }, owner)); }
+  const again2 = art.querySelector(".resend");
+  if (again2) resendBox(again2, { store, thread_id, order_name: order, customer_email: mail || null, customer_name: who || null }, rest, RESEND_FOR[k?.category] || (parcel ? "never_left" : "wrong"), resend);
   const supplier = art.querySelector(".supplier");
   if (supplier) supplier.querySelector(".copy").onclick = async () => {
     const field = supplier.querySelector("textarea"), said = supplier.querySelector("[role=status]");
@@ -1897,6 +2049,8 @@ function caseCard({ store, thread_id, row, k, msg, draft, answered, again, parce
     go2.hidden = !waiting;
     refreshMismatch();
     text.readOnly = working || writing;
+    const said = replyPtOf === text.value.trim() ? replyPt?.querySelector("p").textContent || "" : inPt ? text.value : "";
+    form.querySelector(".promised")?.toggleAttribute("hidden", !again2 || again2.dataset.marked === "1" || !PROMISES_ANOTHER.test(said));
   };
   const tell = (msgText, cls = "muted") => { say.className = "small say " + cls; say.textContent = msgText; };
   go2.onclick = () => { decide.scrollIntoView({ block: "center", behavior: "smooth" }); refund.classList.remove("look"); void refund.offsetWidth; refund.classList.add("look"); refund.querySelector("input").focus({ preventScroll: true }); };
@@ -1979,7 +2133,7 @@ function caseCard({ store, thread_id, row, k, msg, draft, answered, again, parce
         await waitWritten(w.id);
       } catch (e) { failWrite(e); }
     };
-    if (deal) dealBox(deal, k, decision.issue, (instruction) => { if (working || writing) return; tellBox.value = instruction; write.click(); form.scrollIntoView({ block: "start", behavior: "smooth" }); }, msg.order_info, owner, parcel, claude.all.at(-1));
+    if (deal) dealBox(deal, k, decision.issue, (instruction) => { if (working || writing) return; tellBox.value = instruction; write.click(); form.scrollIntoView({ block: "start", behavior: "smooth" }); }, msg.order_info, owner, parcel, claude.all.at(-1), where[0]);
     // Voltar à página não perde o que o Claude já escreveu.
     const last = claude.last, done = claude.all.filter((w) => w.finished_at > (draft?.created_at || ""));
     done.slice(0, -1).forEach((w) => texts.add(asText(w)));
@@ -1988,6 +2142,7 @@ function caseCard({ store, thread_id, row, k, msg, draft, answered, again, parce
   }
   restoreTr();
   refresh();
+  art.addEventListener("marked", refresh);
   if (pending) follow(pending.id).catch((e) => tell(`Erro: ${e.message}`, "err"));
   return art;
 }
