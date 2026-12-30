@@ -2,7 +2,7 @@
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-qQ0V7lhBJetk5dw8Q6Ivujx21zb2N2gEsAQxrsu2Pm0=' 'sha256-vRJuPGmKQ3Gt5IOg83g5Tns17ylzNOu2jl52JADxG+s='; connect-src https://oswrflktvgxrnghmvzdy.supabase.co; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-qQ0V7lhBJetk5dw8Q6Ivujx21zb2N2gEsAQxrsu2Pm0=' 'sha256-taoTOuyNI2t0LDfpzByx4TFzKY75l60a++/yF220kcY='; connect-src https://oswrflktvgxrnghmvzdy.supabase.co; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
@@ -1242,25 +1242,23 @@ const OLD_DAYS = 2; // a partir daqui avisa-se que a resposta pode já não esta
 const daysSince = (iso) => Math.floor((Date.now() - new Date(iso)) / 86400000);
 
 async function inChunks(values, load) {
-  const out = [];
-  for (let i = 0; i < values.length; i += 40) out.push(...await load(values.slice(i, i + 40)));
-  return out;
+  const parts = [];
+  for (let i = 0; i < values.length; i += 40) parts.push(load(values.slice(i, i + 40)));
+  return (await Promise.all(parts)).flat();
 }
 const byThread = (rows) => { const m = new Map(); for (const r of rows) { const k = r.store + "|" + r.thread_id; if (!m.has(k)) m.set(k, r); } return m; };
 
 // O que está à espera de alguém: casos e respostas prontas. Usado em Casos e na Visão geral.
 async function loadQueue() {
   const since = new Date(Date.now() - DRAFT_DAYS * 86400000).toISOString().replace("Z", "+00:00");
-  const [waiting, cases, offers, stores, draftRows, decisions, rewrites, translations, refunds, owners, sentReplies, [ruled]] = await Promise.all([
-    q(sb.from("threads").select("store, thread_id").eq("status", "waiting_goncalo")),
-    q(sb.from("cases").select("store, thread_id, created_at, case_json").order("created_at", { ascending: false }).limit(500)),
+  const [waiting, open, heads, offers, stores, decisions, refunds, owners, sentReplies, [ruled]] = await Promise.all([
+    allRows(() => sb.from("threads").select("store, thread_id").eq("status", "waiting_goncalo").order("store").order("thread_id")),
+    allRows(() => sb.from("threads").select("store, thread_id").eq("status", "open").order("store").order("thread_id")),
+    allRows(() => sb.from("outgoing").select("store, thread_id, created_at").eq("kind", "draft").gte("created_at", since).order("created_at", { ascending: false }).order("message_id")),
     q(sb.from("accepted_offers").select("*").order("id", { ascending: false }).limit(200)).then((r) => r.filter((o) => !o.refunded_at)),
     q(sb.from("stores").select("slug, config")),
-    q(sb.from("outgoing").select("store, thread_id, created_at, body").eq("kind", "draft").gte("created_at", since).order("created_at", { ascending: false }).limit(500)),
     // Sem a tabela, o servidor ainda não tem a versão que envia o que aqui se aprova: mostram-se só os casos.
     q(sb.from("approvals").select("*").order("id", { ascending: false }).limit(20)).catch(() => null),
-    q(sb.from("rewrites").select("*").order("id", { ascending: false }).limit(100)).catch(() => null),
-    q(sb.from("translations").select("*").order("id", { ascending: false }).limit(600)).catch(() => null),
     q(sb.from("refund_requests").select("*").order("id", { ascending: false }).limit(200)).catch(() => null),
     q(sb.from("clients").select("name, stores")).catch(() => null),
     q(sb.from("approvals").select("store, thread_id, reply_text, finished_at").eq("status", "sent").order("id", { ascending: false }).limit(500)).catch(() => []),
@@ -1270,18 +1268,22 @@ async function loadQueue() {
   const mailOf = (x) => x.store + "|" + String(x.k?.customer_email || x.msg?.customer_email || x.thread_id).toLowerCase(), perCustomer = new Map();
   const names = Object.fromEntries(stores.map((s) => [s.slug, s.config.name]));
   const key = (r) => r.store + "|" + r.thread_id;
-  const latestCase = byThread(cases), drafts = byThread(draftRows);
-  const waitingKeys = new Set(waiting.map(key));
-  const ids = [...new Set([...waiting, ...drafts.values()].map((r) => r.thread_id))];
+  const waitingKeys = new Set(waiting.map(key)), openKeys = new Set(open.map(key));
+  const ids = [...new Set([...waiting, ...heads.filter((d) => openKeys.has(key(d)))].map((r) => r.thread_id))];
   const cols = "store, thread_id, message_id, action, category, sender, subject, customer_text, customer_email, order_name, decision_json, claimed_at, received_at";
-  const [msgRows, openRows, sentRows, answeredRows] = await Promise.all([
-    inChunks(ids, (part) => q(sb.from("messages").select(canSend ? cols + ", order_info" : cols).in("thread_id", part).in("state", ["done", "alert_failed"]).order("claimed_at", { ascending: false }).limit(1000))),
-    inChunks(ids, (part) => q(sb.from("threads").select("store, thread_id").eq("status", "open").in("thread_id", part))),
-    inChunks(ids, (part) => q(sb.from("outgoing").select("store, thread_id, created_at").in("kind", ["sent", "sent_manual"]).in("thread_id", part).order("created_at", { ascending: false }).limit(1000))),
+  // Tudo por conversa, e nunca "as últimas 100 linhas": a 30/12/2026, com muitos pedidos ao Claude, o texto novo de 12 casos
+  // antigos deixou de aparecer e voltou o rascunho velho. O mesmo ia acontecer aos próprios casos.
+  const latest = (table, what, by, more = (x) => x) => inChunks(ids, (part) => q(more(sb.from(table).select(what).in("thread_id", part)).order(by, { ascending: false }).limit(1000)));
+  const [cases, draftRows, msgRows, sentRows, rewrites, translations, answeredRows] = await Promise.all([
+    latest("cases", "store, thread_id, created_at, case_json", "created_at"),
+    latest("outgoing", "store, thread_id, created_at, body", "created_at", (x) => x.eq("kind", "draft").gte("created_at", since)),
+    latest("messages", canSend ? cols + ", order_info" : cols, "claimed_at", (x) => x.in("state", ["done", "alert_failed"])),
+    latest("outgoing", "store, thread_id, created_at, body", "created_at", (x) => x.in("kind", ["sent", "sent_manual"])),
+    latest("rewrites", "*", "id").catch(() => null),
+    latest("translations", "*", "id").catch(() => null),
     inChunks([...new Set(sentReplies.map((r) => r.thread_id))], (part) => q(sb.from("messages").select("store, thread_id, customer_email, order_name").in("thread_id", part).not("order_name", "is", null).limit(1000))),
   ]);
-  const messages = byThread(msgRows), lastSent = byThread(sentRows);
-  const openKeys = new Set(openRows.map(key));
+  const latestCase = byThread(cases), drafts = byThread(draftRows), messages = byThread(msgRows), lastSent = byThread(sentRows);
   const busy = byThread((decisions || []).filter((d) => d.status === "pending" || d.status === "sending"));
 
   const items = waiting.map((t) => ({ ...t, row: latestCase.get(key(t)), msg: messages.get(key(t)), draft: drafts.get(key(t)) })).filter((x) => x.row)
@@ -1290,6 +1292,8 @@ async function loadQueue() {
   // Respostas simples que o sistema não enviou sozinho: não são casos.
   const ready = !canSend ? [] : [...drafts.values()].filter((d) => openKeys.has(key(d)) && !(lastSent.get(key(d))?.created_at > d.created_at) && !waitingKeys.has(key(d)) && messages.get(key(d))?.action === "enviar")
     .map((d) => ({ store: d.store, thread_id: d.thread_id, draft: d, msg: messages.get(key(d)) }));
+  // Caso reaberto: a nossa última resposta já é depois do email do cliente. O que sair agora é mais um email.
+  for (const x of items) { const s = lastSent.get(key(x)); if (s && x.msg && s.created_at > (x.msg.received_at || x.msg.claimed_at)) x.again = s; }
   for (const x of [...items, ...ready]) perCustomer.set(mailOf(x), (perCustomer.get(mailOf(x)) || 0) + 1);
   // Respostas que já saíram para o mesmo cliente e a mesma encomenda, noutra conversa.
   const about = (store, mail, order) => mail && order ? [store, mail, order].join("|").toLowerCase() : "", answered = new Map(), answeredMsg = byThread(answeredRows);
@@ -1484,7 +1488,7 @@ function sameBox(entry, others, show, locked) {
   const alike = (o) => entry.x.msg?.order_name && o.msg?.order_name === entry.x.msg.order_name && !o.k?.urgent && (cat(o) === cat(entry.x) || (SAME_ISSUE.has(cat(o)) && SAME_ISSUE.has(cat(entry.x))));
   const reply = !locked(entry.x) && Boolean(entry.art.querySelector(".send")), n = others.length;
   box.hidden = false;
-  box.innerHTML = `<h3>Este cliente tem mais ${n === 1 ? "1 caso" : `${n} casos`} à espera</h3>
+  box.innerHTML = `${entry.x.again ? `${repliedNote(entry.x.again)}<br>` : ""}<h3>Este cliente tem mais ${n === 1 ? "1 caso" : `${n} casos`} à espera</h3>
     <p>${reply ? "Lê o resumo de cada um. Os que ficarem marcados fecham quando esta resposta sair, sem enviar mais nenhum email." : "Lê o resumo de cada um."}</p><ul></ul>`;
   for (const o of others) {
     const x = o.x, li = document.createElement("li"), can = reply && !locked(x), order = x.msg?.order_name || x.k?.order_name;
@@ -1660,7 +1664,8 @@ async function showPhotos(box, store, thread_id) {
   });
 }
 
-function caseCard({ store, thread_id, row, k, msg, draft, answered }, names, canSend, pending, locked, claude, translated, owner) {
+const repliedNote = (again) => `<h3>Já respondemos a este cliente</h3><p>Foi a ${esc(fmtDate(again.created_at))}. O que enviares agora segue como mais um email.</p>${again.body ? `<details class="mail"><summary>Ler a resposta que saiu</summary><div class="quote mine">${esc(again.body)}</div></details>` : ""}`;
+function caseCard({ store, thread_id, row, k, msg, draft, answered, again }, names, canSend, pending, locked, claude, translated, owner) {
   const can = canSend && !locked;
   const art = document.createElement("article");
   art.className = "case";
@@ -1684,7 +1689,8 @@ function caseCard({ store, thread_id, row, k, msg, draft, answered }, names, can
   art.innerHTML = `<div class="case-head"><div class="grow"><h2>${esc(who)}</h2>
         <div class="chips">${k?.urgent ? `<span class="chip red">Urgente</span>` : ""}<span class="chip">${esc(CATEGORY[k?.category || msg?.category] || "Outro")}</span>${old ? `<span class="chip amber">Resposta com ${age} dias</span>` : ""}</div></div>
       ${k && !locked ? `<button class="btn close-case" title="Fecha o caso sem enviar nada">Marcar como resolvido</button>` : ""}
-      ${answered ? `<div class="same"><h3>Já respondeste a este cliente sobre esta encomenda</h3><p>Foi a ${esc(fmtDate(answered.finished_at))}, noutro email dele, depois de receberes este.</p><details class="mail"><summary>Ler a resposta que enviaste</summary><div class="quote mine">${esc(answered.reply_text || "")}</div></details>${k && !locked ? `<button class="btn close-case" type="button">Fechar este caso sem responder</button>` : ""}</div>` : `<div class="same" hidden></div>`}</div>
+      ${answered ? `<div class="same"><h3>Já respondeste a este cliente sobre esta encomenda</h3><p>Foi a ${esc(fmtDate(answered.finished_at))}, noutro email dele, depois de receberes este.</p><details class="mail"><summary>Ler a resposta que enviaste</summary><div class="quote mine">${esc(answered.reply_text || "")}</div></details>${k && !locked ? `<button class="btn close-case" type="button">Fechar este caso sem responder</button>` : ""}</div>`
+        : again ? `<div class="same">${repliedNote(again)}</div>` : `<div class="same" hidden></div>`}</div>
     <section class="step what"><h3>${k ? "O que se passa" : "O que o cliente pergunta"}</h3>
       ${k ? `<div><p class="lead">${esc(what)}</p>${more.length ? `<p class="rest">${esc(more.join(" "))}</p>` : ""}<div class="photos" hidden></div></div><details class="mail"><summary>Ler o email do cliente</summary>${customer}</details>` : `<div>${customer}<div class="photos" hidden></div></div>`}</section>
     <section class="step decide"${k ? "" : " hidden"}><h3>O que tens de fazer</h3>
@@ -1874,7 +1880,7 @@ function caseCard({ store, thread_id, row, k, msg, draft, answered }, names, can
     working = true; refresh(); tell("A pedir…");
     try {
       const [d] = await q(sb.from("approvals").insert({ store, thread_id, message_id: msg.message_id, action, reply_text: action === "approve" ? text.value : null,
-        refund: action === "approve" ? answer() : null, requested_by: me }).select());
+        refund: action === "approve" ? answer() : null, requested_by: me, ...(again && action === "approve" ? { seen_reply_at: again.created_at } : {}) }).select());
       // Não é preciso ficar a ver sair. Com dinheiro a devolver fica-se aqui: a seguir há um reembolso a fazer na Shopify.
       if (action === "approve") art.dispatchEvent(new CustomEvent("sending", { detail: { stay: answer() === "owner_agreed" || decision.accepted_pct != null } }));
       await follow(d.id);
