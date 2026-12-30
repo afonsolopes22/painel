@@ -2,7 +2,7 @@
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-qQ0V7lhBJetk5dw8Q6Ivujx21zb2N2gEsAQxrsu2Pm0=' 'sha256-vTfpAFptsSbKEQRLOYuDNVnF7duLoljB1MA4oSh0ziM='; connect-src https://oswrflktvgxrnghmvzdy.supabase.co; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-qQ0V7lhBJetk5dw8Q6Ivujx21zb2N2gEsAQxrsu2Pm0=' 'sha256-wpDXlBnPf0oHyqXCEyq1IiTt5aqdSe75fTYLYeEy0vU='; connect-src https://oswrflktvgxrnghmvzdy.supabase.co; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
@@ -114,6 +114,10 @@
   .owner { min-width: 0; } .owner .btn { max-width: 100%; white-space: normal; }
   .photos { margin-top: 16px; } .photos h4 { margin: 0 0 8px; font-size: 14.5px; } .shots { display: flex; flex-wrap: wrap; gap: 10px; } .shots button { padding: 0; border: 1px solid var(--line); border-radius: var(--r-sm); overflow: hidden; background: none; cursor: zoom-in; } .shots img { display: block; width: 128px; height: 128px; object-fit: cover; }
   dialog.shot { padding: 0; border: 0; background: none; max-width: 96vw; max-height: 96vh; text-align: center; } dialog.shot::backdrop { background: rgba(5, 12, 26, .85); } dialog.shot img { display: block; max-width: 96vw; max-height: 86vh; margin: 0 auto 10px; }
+  dialog.report { border: 1px solid var(--line); border-radius: var(--r); padding: 22px; background: var(--surface); color: var(--ink); width: min(1080px, 96vw); max-width: none; max-height: 96dvh; overflow: auto; } dialog.report::backdrop { background: rgba(5, 12, 26, .7); }
+  .report form { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 14px 28px; align-items: start; } .report canvas { display: block; max-width: 100%; max-height: calc(96dvh - 48px); margin: 0 auto; border-radius: var(--r-sm); background: #0F1D36; grid-row: 1 / span 9; }
+  .report h2, .report p { margin: 0; } .report label { display: grid; gap: 5px; font-weight: 500; } .report .seg { display: flex; } .report .seg button { flex: 1; } .report .actions { display: grid; gap: 8px; margin-top: 6px; }
+  @media (max-width: 760px) { dialog.report { width: 100vw; max-height: 100dvh; height: 100dvh; margin: 0; border: 0; border-radius: 0; padding: 16px; } .report form { grid-template-columns: minmax(0, 1fr); gap: 12px; } .report canvas { grid-row: auto; order: 5; max-height: 47dvh; } .report .actions { order: 6; margin: 0; grid-template-columns: 1fr 1fr; } .report [data-share] { grid-column: 1 / -1; } }
   .supplier { margin-bottom: 18px; } .supplier h3 { font-size: 16px; } .supplier textarea { display: block; width: 100%; margin: 10px 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--input); color: inherit; font: inherit; }
   .agreed { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin-bottom: 14px; } .agreed p { margin: 6px 0 0; }
   .none { padding: 16px; margin: 0; } .none .btn { width: 100%; margin-top: 10px; }
@@ -594,6 +598,64 @@ async function allRows(build) {
   }
 }
 
+// O relatório do dia, para as redes sociais. A imagem é desenhada aqui com os números da base de dados: não gasta Claude e não leva nomes.
+async function dayNumbers(day, stores) {
+  const [y, m, d] = day.split("-").map(Number), from = lisbonDayUtc(y, m, d), to = lisbonDayUtc(y, m, d + 1);
+  const [mails, sent] = await Promise.all([
+    allRows(() => sb.from("messages").select("store, action, received_at").gte("received_at", from).lt("received_at", to).order("received_at").order("message_id")),
+    q(sb.from("outgoing").select("*", { count: "exact", head: true }).in("kind", SENT).gte("created_at", from).lt("created_at", to)),
+  ]);
+  const real = mails.filter((x) => x.action !== "ignorar"), slugs = new Set(real.map((x) => x.store)), watches = [0, 0, 0, 0, 0, 0];
+  const hour = new Intl.DateTimeFormat("en-GB", { timeZone: TZ, hour: "2-digit", hourCycle: "h23" });
+  for (const x of real) watches[Math.floor(Number(hour.format(new Date(x.received_at))) / 4)]++;
+  return { day, received: real.length, sent, stores: slugs.size, languages: new Set(stores.filter((x) => slugs.has(x.slug)).map((x) => x.config.language || x.slug)).size, watches };
+}
+
+function dayReport(stores, opener) {
+  const box = document.createElement("dialog"), today = dayKey(Date.now()), touch = matchMedia("(pointer: coarse)").matches;
+  let last = {}; try { last = JSON.parse(localStorage.getItem("mh-report") || "{}"); } catch { /* janela privada */ }
+  const pick = { day: dayKey(Date.now() - DAY), format: last.format === "post" ? "post" : "story", lang: last.lang === "en" ? "en" : "pt" };
+  const days = Array.from({ length: 14 }, (_, i) => { const k = dayKey(Date.now() - i * DAY); return [k, `${["Hoje, até agora: ", "Ontem: "][i] || ""}${new Intl.DateTimeFormat("pt-PT", { timeZone: "UTC", day: "numeric", month: "long" }).format(new Date(k))}`]; });
+  const seg = (name, label, all) => `<div class="seg" role="group" aria-label="${label}">${all.map(([v, t]) => `<button type="button" data-set="${name}" data-value="${v}" aria-pressed="${pick[name] === v}">${t}</button>`).join("")}</div>`;
+  box.className = "report"; box.setAttribute("aria-labelledby", "report-title");
+  box.innerHTML = `<form method="dialog"><canvas role="img" width="1080" height="1920"></canvas>
+    <h2 id="report-title">Relatório do dia</h2>
+    <label>Dia<select class="input">${days.map(([k, t]) => `<option value="${k}" ${k === pick.day ? "selected" : ""}>${t}</option>`).join("")}</select></label>
+    ${seg("format", "Formato", [["story", "Story"], ["post", "Post"]])}${seg("lang", "Língua", [["pt", "Português"], ["en", "Inglês"]])}
+    <p class="muted" role="status">A desenhar…</p>
+    <div class="actions"><button class="btn primary" type="button" data-share hidden>Partilhar</button><button class="btn" type="button" data-save>Guardar imagem</button><button class="btn">Fechar</button></div></form>`;
+  const canvas = box.querySelector("canvas"), say = box.querySelector("[role=status]"), share = box.querySelector("[data-share]"), save = box.querySelector("[data-save]"), known = new Map();
+  let file = null, turn = 0;
+  const paint = async () => {
+    const mine = ++turn; file = null; save.disabled = share.disabled = true; say.textContent = "A desenhar…";
+    try {
+      const [art, n] = await Promise.all([import("./relatorio.js").then(async (x) => { await x.load(); return x; }), known.get(pick.day) || dayNumbers(pick.day, stores)]);
+      if (mine !== turn) return;
+      if (pick.day !== today) known.set(pick.day, n);
+      art.draw(canvas, n, pick.format, pick.lang);
+      const told = `${plural(n.received, "email recebido", "emails recebidos")}, ${plural(n.sent, "resposta enviada", "respostas enviadas")}, ${plural(n.stores, "loja", "lojas")}.`;
+      canvas.setAttribute("aria-label", `Imagem com os números do dia: ${told}`);
+      const blob = await new Promise((done) => canvas.toBlob(done, "image/png"));
+      if (mine !== turn) return;
+      file = new File([blob], `meridian-helm-${pick.day}-${pick.format}-${pick.lang}.png`, { type: "image/png" });
+      share.hidden = !(touch && navigator.canShare?.({ files: [file] })); save.classList.toggle("primary", share.hidden);
+      save.disabled = share.disabled = false;
+      say.textContent = told + (pick.day === today ? " O dia ainda não acabou." : "");
+    } catch (e) { if (mine === turn) say.textContent = `Não consegui desenhar a imagem: ${e.message}`; }
+  };
+  box.querySelector("select").onchange = (e) => { pick.day = e.target.value; paint(); };
+  box.querySelectorAll("[data-set]").forEach((b) => b.onclick = () => {
+    pick[b.dataset.set] = b.dataset.value;
+    box.querySelectorAll(`[data-set="${b.dataset.set}"]`).forEach((x) => x.setAttribute("aria-pressed", x === b));
+    try { localStorage.setItem("mh-report", JSON.stringify({ format: pick.format, lang: pick.lang })); } catch { /* janela privada */ }
+    paint();
+  });
+  save.onclick = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); };
+  share.onclick = () => navigator.share({ files: [file] }).catch(() => { /* fechou sem partilhar */ });
+  box.onclose = () => { box.remove(); opener.focus(); };
+  document.body.append(box); box.showModal(); paint();
+}
+
 async function viewHome() {
   const today = new Date(new Date().toLocaleString("en-US", { timeZone: TZ }));
   const since = new Date(Date.now() - 30 * DAY).toISOString().replace("Z", "+00:00");
@@ -644,6 +706,7 @@ async function viewHome() {
   const wrap = document.createElement("section");
   wrap.className = "home";
   wrap.innerHTML = `
+    <div class="bar"><span class="grow muted">Os números de cada dia numa imagem, para o post ou o story.</span><button class="btn" type="button" id="report">Relatório do dia</button></div>
     <div class="sums four">
       <div class="panel lead">A cobrar em ${esc(month)}<b>${eur(money)}</b><span>${plural(bills.filter((b) => b.amount > 0).length, "loja", "lojas")} a faturar</span></div>
       <div class="panel">Emails enviados em ${esc(month)}<b>${sum("sent")}</b><span>${plural(sum("ncases"), "caso passado", "casos passados")} a pessoas</span></div>
@@ -671,6 +734,7 @@ async function viewHome() {
         }).join("") || `<tr><td colspan="6" class="empty">Ainda não há lojas. Cria a primeira em Lojas.</td></tr>`}</tbody></table></div>
     </div>`;
   const go = (to) => { view = to; render(); };
+  wrap.querySelector("#report").onclick = (e) => dayReport(stores, e.currentTarget);
   wrap.querySelectorAll("[data-go]").forEach((b) => b.onclick = () => go(b.dataset.go));
   wrap.querySelectorAll("tr.click").forEach((tr) => { tr.onclick = () => go("lojas"); tr.onkeydown = (e) => { if (e.key === "Enter") go("lojas"); }; });
   return wrap;
