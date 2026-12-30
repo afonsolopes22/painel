@@ -2,7 +2,7 @@
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-qQ0V7lhBJetk5dw8Q6Ivujx21zb2N2gEsAQxrsu2Pm0=' 'sha256-taoTOuyNI2t0LDfpzByx4TFzKY75l60a++/yF220kcY='; connect-src https://oswrflktvgxrnghmvzdy.supabase.co; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-qQ0V7lhBJetk5dw8Q6Ivujx21zb2N2gEsAQxrsu2Pm0=' 'sha256-ofbXP2OidgifxmeNGmmCzwjJtnfakacI8KUtXbvFIwM='; connect-src https://oswrflktvgxrnghmvzdy.supabase.co; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
@@ -174,7 +174,7 @@
   .pt b { font-size: 13px; color: var(--muted); font-weight: 600; } .pt p { white-space: pre-line; }
   .h-row { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; justify-content: space-between; margin-bottom: 8px; }
   .h-row h3 { margin: 0; flex: 1 1 auto; }
-  .btn.tr, .btn.undo { padding: 5px 12px; min-height: 34px; font-size: 13.5px; } .tr-say:empty { display: none; } .tr-say { margin-top: 8px; }
+  .vers { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; } .btn.tr, .vers .btn { padding: 5px 12px; min-height: 34px; font-size: 13.5px; } .tr-say:empty { display: none; } .tr-say { margin-top: 8px; }
   .case:has(> .send-bar) > .reply { padding-bottom: 92px; } /* o botão de enviar fica sempre à vista, em cima do texto */
   .send-bar { grid-area: 1 / 1 / 5; align-self: end; position: sticky; bottom: 0; z-index: 2; flex-wrap: nowrap; margin: 0; padding: 13px var(--pad); background: var(--surface); border-top: 1px solid var(--line); } .send-bar .primary { min-height: 44px; padding-inline: 22px; font-weight: 600; } .send-bar .reject { margin-left: auto; }
   .mismatch { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; max-width: 860px; } .mismatch span { flex: 1 1 220px; }
@@ -1251,7 +1251,7 @@ const byThread = (rows) => { const m = new Map(); for (const r of rows) { const 
 // O que está à espera de alguém: casos e respostas prontas. Usado em Casos e na Visão geral.
 async function loadQueue() {
   const since = new Date(Date.now() - DRAFT_DAYS * 86400000).toISOString().replace("Z", "+00:00");
-  const [waiting, open, heads, offers, stores, decisions, refunds, owners, sentReplies, [ruled]] = await Promise.all([
+  const [waiting, open, heads, offers, stores, decisions, refunds, owners, sentReplies, settings] = await Promise.all([
     allRows(() => sb.from("threads").select("store, thread_id").eq("status", "waiting_goncalo").order("store").order("thread_id")),
     allRows(() => sb.from("threads").select("store, thread_id").eq("status", "open").order("store").order("thread_id")),
     allRows(() => sb.from("outgoing").select("store, thread_id, created_at").eq("kind", "draft").gte("created_at", since).order("created_at", { ascending: false }).order("message_id")),
@@ -1262,8 +1262,9 @@ async function loadQueue() {
     q(sb.from("refund_requests").select("*").order("id", { ascending: false }).limit(200)).catch(() => null),
     q(sb.from("clients").select("name, stores")).catch(() => null),
     q(sb.from("approvals").select("store, thread_id, reply_text, finished_at").eq("status", "sent").order("id", { ascending: false }).limit(500)).catch(() => []),
-    q(sb.from("settings").select("value").eq("key", "owner_rules")).catch(() => []),
+    q(sb.from("settings").select("key, value").in("key", ["owner_rules", "parcel_notes"])).catch(() => []),
   ]);
+  const setting = (key) => settings.find((r) => r.key === key)?.value;
   const canSend = decisions !== null;
   const mailOf = (x) => x.store + "|" + String(x.k?.customer_email || x.msg?.customer_email || x.thread_id).toLowerCase(), perCustomer = new Map();
   const names = Object.fromEntries(stores.map((s) => [s.slug, s.config.name]));
@@ -1294,6 +1295,9 @@ async function loadQueue() {
     .map((d) => ({ store: d.store, thread_id: d.thread_id, draft: d, msg: messages.get(key(d)) }));
   // Caso reaberto: a nossa última resposta já é depois do email do cliente. O que sair agora é mais um email.
   for (const x of items) { const s = lastSent.get(key(x)); if (s && x.msg && s.created_at > (x.msg.received_at || x.msg.claimed_at)) x.again = s; }
+  // Pacotes que vimos parados no tracking: {"loja": {"#JS1P": {"seen": "2026-12-30", "note": "…"}}}.
+  const parcels = setting("parcel_notes") || {};
+  for (const x of items) x.parcel = parcels[x.store]?.[x.msg?.order_name || x.k.order_name];
   for (const x of [...items, ...ready]) perCustomer.set(mailOf(x), (perCustomer.get(mailOf(x)) || 0) + 1);
   // Respostas que já saíram para o mesmo cliente e a mesma encomenda, noutra conversa.
   const about = (store, mail, order) => mail && order ? [store, mail, order].join("|").toLowerCase() : "", answered = new Map(), answeredMsg = byThread(answeredRows);
@@ -1306,15 +1310,20 @@ async function loadQueue() {
   // Os casos do mesmo cliente ficam seguidos, a começar no lugar do primeiro.
   for (const list of [items, ready]) { const at = new Map(); list.forEach((x, i) => at.has(x.who) || at.set(x.who, i)); list.sort((a, b) => at.get(a.who) - at.get(b.who)); }
   // O último texto pedido ao Claude para cada mensagem (null = o servidor ainda não sabe fazer isto).
-  const written = rewrites && new Map();
+  const written = rewrites && new Map(), texts = new Map();
   const refused = (w) => (decisions || []).some((d) => d.status === "rejected" && d.message_id === w.message_id && d.finished_at > w.finished_at);
-  for (const w of [...(rewrites || [])].reverse()) refused(w) ? written.delete(w.store + "|" + w.message_id) : written.set(w.store + "|" + w.message_id, w);
-  const rules = Object.fromEntries(stores.map((s) => [s.slug, ruled?.value?.[(s.config.client_name || "").trim()]]));
-  return { items, ready, offers, decisions, canSend, names, key, msgRows, busy, stores, written, translations, refunds, owners, rules };
+  for (const w of [...(rewrites || [])].reverse()) {
+    const id = w.store + "|" + w.message_id;
+    if (refused(w)) { written.delete(id); texts.delete(id); continue; }
+    written.set(id, w);
+    if (w.status === "done") texts.set(id, [...(texts.get(id) || []), w]);
+  }
+  const rules = Object.fromEntries(stores.map((s) => [s.slug, setting("owner_rules")?.[(s.config.client_name || "").trim()]]));
+  return { items, ready, offers, decisions, canSend, names, key, msgRows, busy, stores, written, texts, translations, refunds, owners, rules };
 }
 
 async function viewCases() {
-  const { items, ready, offers, decisions, canSend, names, key, msgRows, busy, written, translations, refunds, owners, rules } = await loadQueue();
+  const { items, ready, offers, decisions, canSend, names, key, msgRows, busy, written, texts, translations, refunds, owners, rules } = await loadQueue();
   const wrap = document.createElement("section");
   // Reembolsos e trocas são só do admin. As regras verdadeiras estão na base de dados e no servidor.
   const adminOnly = new Set();
@@ -1370,9 +1379,9 @@ async function viewCases() {
     item.className = "item";
     item.innerHTML = `${(k || canSend) && !locked(x) ? `<input type="checkbox" class="pick" aria-label="Selecionar ${esc(who)}">` : ""}<button class="open">
       <span class="l1"><b>${esc(who)}</b>${k?.urgent ? `<span class="chip red">Urgente</span>` : days >= OLD_DAYS ? `<span class="chip amber">há ${days} dias</span>` : `<span class="muted small">${esc(ago(x.row?.created_at || draft?.created_at))}</span>`}</span>
-      <span class="l2">${esc([CATEGORY[k?.category || msg?.category], order].filter(Boolean).join(" · "))}</span>${x.answered ? `<span class="chip teal">Já respondeste a este cliente</span>` : x.same > 1 ? `<span class="chip">${x.same} casos deste cliente</span>` : ""}
+      <span class="l2">${esc([CATEGORY[k?.category || msg?.category], order].filter(Boolean).join(" · "))}</span>${x.parcel ? `<span class="chip amber">Pacote parado na China</span>` : ""}${x.answered ? `<span class="chip teal">Já respondeste a este cliente</span>` : x.same > 1 ? `<span class="chip">${x.same} casos deste cliente</span>` : ""}
       <span class="l2">${esc(k ? short(k.summary) : msg?.customer_text || "")}</span></button>`;
-    const entry = { x, item, ready: !k, art: caseCard(x, names, canSend, busy.get(key(x)), locked(x), written && { last: written.get(x.store + "|" + msg?.message_id) },
+    const entry = { x, item, ready: !k, art: caseCard(x, names, canSend, busy.get(key(x)), locked(x), written && { last: written.get(x.store + "|" + msg?.message_id), all: texts.get(x.store + "|" + msg?.message_id) || [] },
       translations && msg && translations.filter((t) => t.store === x.store && t.message_id === msg.message_id),
       role === "admin" && refunds && owners && k && { last: refunds.find((f) => f.store === x.store && f.thread_id === x.thread_id && f.status !== "cancelled"), names: owners.filter((c) => c.stores.includes(x.store)).map((c) => c.name || "o dono"), rules: rules[x.store] }) };
     entry.art.hidden = true;
@@ -1556,7 +1565,7 @@ function ownerBox(art, { store, thread_id, k, msg }, owner) {
 // O nome, o número e o valor já estão ao lado: o resumo começa logo no que se passa.
 const short = (t) => { const x = (t || "").replace(/^(o |a )?cliente(\s*\([^)]*\))?\s*[,:]?\s*/i, ""); return x.charAt(0).toUpperCase() + x.slice(1); };
 const sentences = (t) => (t || "").split(/\n+|(?<=[a-zà-ÿ)%€"»][.!?])\s+(?=[A-ZÀ-Ý])/).map((x) => x.trim()).filter(Boolean);
-const languageName = (code) => { try { return code ? new Intl.DisplayNames("pt", { type: "language" }).of(code) : ""; } catch { return ""; } };
+const languageName = (code) => { try { return code ? new Intl.DisplayNames("pt-PT", { type: "language" }).of(code) : ""; } catch { return ""; } };
 
 // Antes do reembolso total passa-se por estas etapas. Os botões só escrevem o pedido ao Claude: nada sai sem "Enviar ao cliente".
 const NEGOTIATE = new Set(["devolucao", "reclamacao", "troca", "danificado", "cancelamento", "chargeback", "legal"]), LATE = new Set(["logistica", "nao_recebida", "estado"]);
@@ -1585,7 +1594,8 @@ const daysWaiting = (k, info) => { const sent = [...(info || "").matchAll(/Envia
 const RETURNS_OK = " (Nota para ti, não para o cliente: O dono da loja já aceitou as devoluções.)", NEXT_ORDER = "oferece o código de desconto de 25 % da ficha da loja para a próxima encomenda.";
 const SORRY_LATE = `${NEW_REPLY}A encomenda está atrasada. Pede desculpa pela demora e explica que não controlamos os prazos da transportadora. Diz quando foi enviada e dá o número de tracking e o link. Se o cliente pediu para desistir ou receber o dinheiro, confirma que recebemos o pedido e diz que pode devolver o artigo depois de o receber, nas condições da loja, e receber o dinheiro de volta. Como pedido de desculpa, ${NEXT_ORDER} Não ofereças dinheiro, não prometas uma data e não digas que não há reembolso.${NO_ADDRESS}${RETURNS_OK}`;
 // 30/12/2026: 18 encomendas "enviadas" a 26/11 só tinham a etiqueta no tracking. A esses clientes não se diz que vêm a caminho.
-const STUCK = `${NEW_REPLY}Fomos ver o tracking e o pacote ainda não saiu do armazém: só aparece o registo da etiqueta, sem movimento. Pede desculpa e diz isto com franqueza. Não digas que a encomenda vem a caminho, nem que o atraso é da transportadora ou do Natal. Diz que pedimos ao armazém para encontrar o pacote e que lhe respondemos assim que tivermos resposta, com uma solução. Se o cliente pediu para desistir ou receber o dinheiro, confirma que recebemos o pedido e não digas que tem de esperar pela encomenda para a devolver. Dá o número de tracking e o link. Não prometas uma data nem o dinheiro, e não digas que não há reembolso.${NO_ADDRESS}${RETURNS_OK}`;
+const STUCK_NOW = "o pacote ainda não saiu do armazém. Só aparece o registo da etiqueta, sem movimento.";
+const STUCK = (note = STUCK_NOW) => `${NEW_REPLY}Fomos ver o tracking: ${note} Pede desculpa e diz isto com franqueza, também por lhe termos dito que a encomenda vinha a caminho, se foi o caso. Não digas que a encomenda vem a caminho, nem que o atraso é da transportadora ou do Natal. Diz que pedimos ao armazém para encontrar o pacote e que lhe respondemos assim que tivermos resposta, com uma solução. Se o cliente pediu para desistir ou receber o dinheiro, confirma que recebemos o pedido e não digas que tem de esperar pela encomenda para a devolver. Dá o número de tracking e o link. Não prometas uma data nem o dinheiro, e não digas que não há reembolso. Não ofereças o código de desconto nem percentagens.${NO_ADDRESS}${RETURNS_OK}`;
 const RETURN_AND_CODE = (faulty) => `${NEW_REPLY}Explica como se faz a devolução: prazo de devolução da ficha da loja, envio ${faulty ? "" : "pago pelo cliente e "}com tracking, número da encomenda dentro do pacote, guardar o comprovativo e mandar-nos o código de tracking. A morada é [MORADA DE DEVOLUÇÃO]. Diz que devolvemos o dinheiro para o método de pagamento original depois de recebermos o artigo ou a prova de envio. Vê na conversa se o cliente já tem o artigo: se a encomenda ainda não chegou, diz que a devolução se faz depois de a receber. Além disso, ${NEXT_ORDER} Não ofereças dinheiro para ficar com o artigo.${RETURNS_OK}`;
 // O que o cliente já recusou, lido do resumo ("recusou os 10 % e 15 %", "recusou a troca e os 30 %"). A 30/12/2026 voltámos a oferecer
 // a troca a uma cliente que já a tinha recusado. Cada recusa acaba no ponto ou onde a frase muda de assunto ("e aceita…", "e exige…").
@@ -1604,12 +1614,23 @@ const listed = (all) => all.length > 1 ? `${all.slice(0, -1).join(", ")} e ${all
 const FAIR = [[10, "Diferença pequena (cor, tecido), mas dá para usar."], [20, "Vê-se bem que é pior do que no site."], [35, "Muito diferente ou com um defeito, e quer ficar com ele. É o máximo."]];
 const FAIR_OFFER = (pct, sum) => `${NEW_REPLY}Pede desculpa por o artigo não estar como ele esperava. Se pediu para desistir ou receber o dinheiro, confirma que recebemos o pedido. Diz que, se quiser ficar com o artigo, lhe devolvemos ${pct} % do valor da encomenda (${sum}) e não precisa de enviar nada.${pct === 35 ? " Diz que é o máximo que podemos oferecer para ficar com o artigo." : ""} Diz também que, se preferir, pode devolver o artigo nas condições da loja e receber o dinheiro de volta. Pergunta-lhe o que prefere.${NO_ADDRESS}`;
 const RIGHT_ITEM = `${NEW_REPLY}Pede desculpa pelo erro. Oferece trocar o artigo pelo que ele encomendou, em bom estado e sem custos para o cliente. Pergunta-lhe se aceita a troca.${NO_ADDRESS}`;
-function dealBox(box, k, issue, say, info, owner) {
+function dealBox(box, k, issue, say, info, owner, parcel, last) {
   let kind = k.category === "danificado" || issue === "quality" ? "defeito" : "desist";
   const codeFirst = Boolean(owner?.rules?.money_last), waited = daysWaiting(k, info), onlyLate = !NEGOTIATE.has(k.category);
   const step = ([label, text], sum = "") => `<button class="btn" type="button" data-say="${esc(text)}">${esc(label)}${sum ? ` <span class="muted">${esc(sum)}</span>` : ""}</button>`;
   const no = refusals(k.summary), top = no.pcts.at(-1) || 0, said = [no.swap && "a troca", no.pcts.length ? listed(no.pcts.map((x) => `${x}%`)) : no.all && "as nossas ofertas"].filter(Boolean).join(" e ");
   const listen = () => box.querySelectorAll("[data-say]").forEach((b) => b.onclick = () => say(b.dataset.say));
+  // 30/12/2026: o botão do atraso apagou o texto certo e um cliente voltou a ler "as entregas demoram mais no Natal". O pacote dele nunca saiu do armazém.
+  if (parcel) {
+    const ready = /Fomos ver o tracking/.test(last?.instruction || "");
+    box.innerHTML = `<h3>O pacote está parado na China</h3>
+      <p class="todo">Vimos o tracking a ${esc(parcel.seen.split("-").reverse().slice(0, 2).join("/"))}: ${esc(parcel.note)} Não digas ao cliente que vem a caminho nem que é por causa do Natal.</p>
+      ${ready ? "<p><b>A resposta em baixo já diz isto. Lê e envia.</b></p>" : ""}
+      <div class="steps">${step([ready ? "Escrever outra vez" : "Dizer que está parado", STUCK(parcel.note)])}</div>
+      <p class="muted small">Quando o fornecedor responder, diz em baixo ao Claude o que ficou decidido: novo envio ou reembolso.${k.category === "chargeback" ? " <b>Se a disputa já está aberta no banco, responde-lhe na Shopify e não reembolses enquanto não fechar.</b>" : ""}</p>`;
+    listen();
+    return;
+  }
   if (codeFirst && waited == null && !onlyLate && k.category !== "cancelamento") {
     const row = (what, when, refused) => `<dt>${what}</dt><dd>${refused ? "<b>Já recusou.</b> " : ""}${when}</dd>`, bank = k.category === "chargeback";
     const over = no.pcts.length > 1 || top >= 30 || no.all || (no.swap && top);
@@ -1628,7 +1649,7 @@ function dealBox(box, k, issue, say, info, owner) {
   const draw = () => {
     const d = DEALS[kind];
     const offers = onlyLate ? "" : d.steps.map((pct) => { const sum = partOf(k.order_total, pct); return sum ? step([`${pct}%`, d.offer(pct, sum)], sum) : ""; }).join("");
-    const first = [kind === "desist" && isDoubled(info) && ["Artigo a dobrar", DOUBLED], ...(waited == null && d.first || []), codeFirst && (waited == null ? ["Devolução e código", RETURN_AND_CODE(kind === "defeito")] : ["Pedir desculpa e dar o código", SORRY_LATE]), codeFirst && waited != null && ["Ainda não saiu do armazém", STUCK]].filter(Boolean).map((x) => step(x)).join("");
+    const first = [kind === "desist" && isDoubled(info) && ["Artigo a dobrar", DOUBLED], ...(waited == null && d.first || []), codeFirst && (waited == null ? ["Devolução e código", RETURN_AND_CODE(kind === "defeito")] : ["Pedir desculpa e dar o código", SORRY_LATE]), codeFirst && waited != null && ["Ainda não saiu do armazém", STUCK()]].filter(Boolean).map((x) => step(x)).join("");
     box.innerHTML = `<h3>${onlyLate ? "Encomenda atrasada" : "Negociar primeiro"}</h3>${waited >= 30 && (codeFirst || !owner?.last) ? `<p class="todo">Foi enviada há ${waited} dias e ainda não chegou. ${codeFirst ? "Vê no tracking onde está: se já foi entregue, diz-lho; se nem saiu do armazém, fala com o fornecedor e usa o botão em baixo. Se o cliente ameaçar com o banco, pergunta ao fornecedor se devolve o custo por causa do atraso, e depois faz o reembolso." : "Pergunta primeiro ao dono, em baixo, se podes devolver o dinheiro todo."}</p>` : ""}
       ${onlyLate ? "" : `<div class="seg" role="group" aria-label="Motivo do cliente">${Object.entries(DEALS).map(([id, x]) => `<button type="button" data-kind="${id}" aria-pressed="${id === kind}">${x.name}</button>`).join("")}</div>`}
       ${said && !onlyLate ? `<p class="todo">Este cliente já recusou ${said}. Não ofereças o mesmo outra vez.</p>` : ""}
@@ -1664,8 +1685,21 @@ async function showPhotos(box, store, thread_id) {
   });
 }
 
+// Os textos que já passaram pela caixa, do mais antigo ao mais novo. Pedir outro ao Claude nunca apaga o que lá estava.
+const versions = () => {
+  const all = []; let at = -1;
+  const differs = (text) => text.trim() !== (all[at]?.text || "").trim();
+  return {
+    add(v) { all.push(v); at = all.length - 1; return v; },
+    // O que foi escrito à mão também fica, logo a seguir ao texto de onde partiu.
+    keep(v) { if (v.text.trim() && differs(v.text)) all.splice(++at, 0, v); },
+    go(step) { at = Math.max(0, Math.min(all.length - 1, at + step)); return all[at]; },
+    clear() { all.length = 0; at = -1; },
+    place(text) { return { prev: at > 0 || (at === 0 && differs(text)), next: at < all.length - 1, label: text.trim() && differs(text) ? "" : `${at + 1} de ${all.length}` }; },
+  };
+};
 const repliedNote = (again) => `<h3>Já respondemos a este cliente</h3><p>Foi a ${esc(fmtDate(again.created_at))}. O que enviares agora segue como mais um email.</p>${again.body ? `<details class="mail"><summary>Ler a resposta que saiu</summary><div class="quote mine">${esc(again.body)}</div></details>` : ""}`;
-function caseCard({ store, thread_id, row, k, msg, draft, answered, again }, names, canSend, pending, locked, claude, translated, owner) {
+function caseCard({ store, thread_id, row, k, msg, draft, answered, again, parcel }, names, canSend, pending, locked, claude, translated, owner) {
   const can = canSend && !locked;
   const art = document.createElement("article");
   art.className = "case";
@@ -1696,7 +1730,7 @@ function caseCard({ store, thread_id, row, k, msg, draft, answered, again }, nam
     <section class="step decide"${k ? "" : " hidden"}><h3>O que tens de fazer</h3>
       ${locked ? `<p><b>Reembolsos, trocas e casos legais: só o Gonçalo responde a este caso.</b></p>` : ""}
       ${k && decision.accepted_pct != null ? `<div class="agreed"><h3>O cliente já aceitou ${esc(String(decision.accepted_pct))} %</h3><p>A resposta em baixo já o confirma: lê e envia. Depois faz tu o reembolso${partOf(k.order_total, decision.accepted_pct) ? ` de <b>${esc(partOf(k.order_total, decision.accepted_pct))}</b>` : ""} na Shopify.</p></div>` : ""}
-      ${can && msg && claude && owner && decision.accepted_pct == null && (NEGOTIATE.has(k?.category) || owner.rules?.money_last && LATE.has(k?.category) && daysWaiting(k, msg.order_info) != null) ? `<div class="deal"></div>` : ""}
+      ${can && msg && claude && owner && decision.accepted_pct == null && (parcel || NEGOTIATE.has(k?.category) || owner.rules?.money_last && LATE.has(k?.category) && daysWaiting(k, msg.order_info) != null) ? `<div class="deal"></div>` : ""}
       <fieldset class="refund choices" hidden><legend>Vais devolver o dinheiro todo${k?.order_total ? ` (${esc(k.order_total)})` : ""}?</legend>
         <label><input type="radio" name="${id}" value="not_full"><b>Não</b><span class="muted small">Ou só uma parte. A resposta não promete o dinheiro todo.</span></label>
         <label><input type="radio" name="${id}" value="owner_agreed"><b>Sim, o dono da loja já concordou</b><span class="muted small">Depois de enviar, fazes o reembolso na Shopify.</span></label></fieldset>
@@ -1710,7 +1744,7 @@ function caseCard({ store, thread_id, row, k, msg, draft, answered, again }, nam
       ${old ? `<p class="todo">Esta resposta foi escrita há ${age} dias. Confirma na Shopify se ainda está certa antes de a enviar.</p>` : ""}
       <div class="pair-box"><div class="pair">${translated && !inPt ? `<div class="side-by"><header>Em português, para leres</header><div class="body"><div class="reply-pt" hidden><b class="small todo stale" hidden></b><p></p></div>
           <p class="small tr-say" role="status"></p><button class="btn tr" type="button">Ver em português</button></div></div>` : ""}
-        <div class="side-by out"><header><label for="${id}">${inPt ? "É isto que o cliente recebe" : `${foreign.charAt(0).toUpperCase() + foreign.slice(1)}, é isto que o cliente recebe`}</label><button class="btn undo" type="button" hidden>Voltar ao original</button></header>
+        <div class="side-by out"><header><label for="${id}">${inPt ? "É isto que o cliente recebe" : `${foreign.charAt(0).toUpperCase() + foreign.slice(1)}, é isto que o cliente recebe`}</label><span class="vers" hidden><button class="btn undo" type="button">Texto anterior</button><span class="small muted"></span><button class="btn redo" type="button">Seguinte</button></span></header>
           <textarea class="answer" id="${id}" placeholder="${claude ? "Ainda não há resposta. Diz em baixo o que queres dizer, ou escreve aqui." : "Não há rascunho. Escreve aqui a resposta."}">${esc(draft?.body || "")}</textarea></div></div></div>
       ${claude ? `<div class="tell"><h3><label for="${id}t">${draft?.body ? "Queres mudar alguma coisa?" : "O que queres dizer ao cliente?"}</label></h3>
         <div class="ask"><textarea id="${id}t" rows="2" maxlength="1500" placeholder="Diz em português. Ex.: a encomenda foi extraviada, reenviamos"></textarea><button class="btn write" type="button"></button></div>
@@ -1827,22 +1861,29 @@ function caseCard({ store, thread_id, row, k, msg, draft, answered, again }, nam
   if (art.dataset.owner) refund.querySelector('[value="owner_agreed"]').checked = true; // o dono já respondeu na área dele
   const pt = replyPt, tellBox = form.querySelector(".tell textarea"), write = form.querySelector(".write"), wrote = form.querySelector(".wrote");
   const deal = art.querySelector(".deal");
-  // Voltar ao rascunho de antes das mudanças. Se foi sem querer, o mesmo botão traz de volta o que estava escrito.
-  const undo = form.querySelector(".undo");
-  let original = draft?.body || "", kept = null;
-  const atOriginal = () => text.value.trim() === original.trim();
-  const refreshUndo = () => {
-    undo.hidden = !original.trim() || (atOriginal() && !kept); undo.disabled = working || writing;
-    undo.textContent = atOriginal() && kept ? "Voltar ao que escrevi" : "Voltar ao original";
+  const vers = form.querySelector(".vers"), undo = vers.querySelector(".undo"), redo = vers.querySelector(".redo"), texts = versions();
+  const inBox = () => ({ text: text.value, asked, promises });
+  if (text.value.trim()) texts.add(inBox());
+  const refreshVers = () => {
+    const { prev, next, label } = texts.place(text.value);
+    vers.hidden = !prev && !next; undo.hidden = !prev; redo.hidden = !next; vers.querySelector("span").textContent = label;
+    undo.disabled = redo.disabled = working || writing;
   };
   const askRefundAgain = () => refund.querySelectorAll("input").forEach((i) => { i.checked = Boolean(art.dataset.owner) && i.value === "owner_agreed"; });
-  undo.onclick = () => {
-    if (atOriginal()) { text.value = kept.text; asked = kept.asked; promises = kept.promises; kept = null; }
-    else { kept = { text: text.value, asked, promises }; text.value = original; asked = promises = Boolean(decision.full_refund); }
-    askRefundAgain(); refreshTr(); refresh();
+  const putBack = (step) => {
+    if (!text.value.trim()) step = Math.max(0, step); // caixa vazia: volta primeiro ao texto que lá estava
+    texts.keep(inBox());
+    const v = texts.go(step);
+    text.value = v.text; asked = v.asked; promises = v.promises;
+    askRefundAgain();
+    if (v.pt) showReplyPt(v.pt, v.text); else (translated || []).filter((t) => t.status === "done").forEach(showTranslated);
+    if (v.note) say2(`Atenção: ${v.note}`, "todo"); else say2("");
+    refreshTr(); refresh();
+    (undo.hidden ? redo : undo).focus();
   };
+  undo.onclick = () => putBack(-1); redo.onclick = () => putBack(1);
   const refresh = () => {
-    refreshUndo();
+    refreshVers();
     refund.hidden = !asked && !talksAboutRefund(text.value);
     refund.disabled = working;
     deal?.querySelectorAll("[data-say]").forEach((b) => { b.disabled = working || writing; });
@@ -1871,7 +1912,7 @@ function caseCard({ store, thread_id, row, k, msg, draft, answered, again }, nam
         art.dispatchEvent(new Event("sent"));
         return;
       }
-      if (d.status === "rejected") { working = false; art.dataset.dropped = "1"; text.value = original = ""; kept = null; pt.hidden = true; replyPtOf = null; refreshTr(); text.placeholder = k ? "Rascunho apagado. Escreve outra resposta ou marca o caso como resolvido." : "Rascunho apagado. Podes escrever outra resposta; se não, isto sai da lista."; reject?.remove(); tell(d.result, "ok"); refresh(); return; }
+      if (d.status === "rejected") { working = false; art.dataset.dropped = "1"; text.value = ""; texts.clear(); pt.hidden = true; replyPtOf = null; refreshTr(); text.placeholder = k ? "Rascunho apagado. Escreve outra resposta ou marca o caso como resolvido." : "Rascunho apagado. Podes escrever outra resposta; se não, isto sai da lista."; reject?.remove(); tell(d.result, "ok"); refresh(); return; }
       if (d.status === "failed") { working = false; if (d.result === REFUND_QUESTION) asked = true; tell(d.result, "err"); refresh(); art.dispatchEvent(new Event("notsent")); return; }
       if (Date.now() - started > 5 * 60000) { tell("O servidor não está a responder. O pedido fica guardado e segue quando ele voltar: não carregues outra vez.", "err"); return; }
     }
@@ -1907,9 +1948,10 @@ function caseCard({ store, thread_id, row, k, msg, draft, answered, again }, nam
     form.scrollIntoView({ block: "start", behavior: "smooth" }); tellBox.focus({ preventScroll: true });
   };
   const say2 = (t, cls = "muted") => { wrote.className = "small wrote " + cls; wrote.textContent = t; };
+  const asText = (w) => ({ text: w.reply_text, asked: Boolean(w.full_refund || decision.full_refund), promises: Boolean(w.full_refund), pt: w.translation, note: w.note });
   const showWritten = (w) => {
-    text.value = w.reply_text; asked = Boolean(w.full_refund || decision.full_refund); promises = Boolean(w.full_refund); kept = null;
-    if (!original.trim()) original = w.reply_text;
+    const v = texts.add(asText(w));
+    text.value = v.text; asked = v.asked; promises = v.promises;
     if (answer() !== (promises ? "owner_agreed" : "not_full")) askRefundAgain(); // a decisão só se mantém se o texto novo disser o mesmo
     showReplyPt(w.translation, w.reply_text); refreshTr();
     if (w.note) say2(`Atenção: ${w.note}`, "todo"); else say2("Escrito. Confirma a tradução e envia, ou diz o que mudar.", "ok");
@@ -1921,7 +1963,7 @@ function caseCard({ store, thread_id, row, k, msg, draft, answered, again }, nam
       await new Promise((r) => setTimeout(r, 1000));
       if (!art.isConnected) return;
       const [w] = await q(sb.from("rewrites").select("*").eq("id", rowId));
-      if (w.status === "done") { writing = false; tellBox.value = ""; showWritten(w); refresh(); return; }
+      if (w.status === "done") { writing = false; tellBox.value = ""; texts.keep(inBox()); showWritten(w); refresh(); return; }
       if (w.status === "failed") { writing = false; if (!tellBox.value) tellBox.value = w.instruction; say2(w.result, "err"); refresh(); return; }
       if (Date.now() - started > 5 * 60000) { writing = false; say2("O servidor não está a responder. Tenta mais tarde ou escreve a resposta à mão.", "err"); refresh(); return; }
     }
@@ -1937,11 +1979,12 @@ function caseCard({ store, thread_id, row, k, msg, draft, answered, again }, nam
         await waitWritten(w.id);
       } catch (e) { failWrite(e); }
     };
-    if (deal) dealBox(deal, k, decision.issue, (instruction) => { if (working || writing) return; tellBox.value = instruction; write.click(); form.scrollIntoView({ block: "start", behavior: "smooth" }); }, msg.order_info, owner);
+    if (deal) dealBox(deal, k, decision.issue, (instruction) => { if (working || writing) return; tellBox.value = instruction; write.click(); form.scrollIntoView({ block: "start", behavior: "smooth" }); }, msg.order_info, owner, parcel, claude.all.at(-1));
     // Voltar à página não perde o que o Claude já escreveu.
-    const last = claude.last;
-    if (last?.status === "done" && last.finished_at > (draft?.created_at || "") ) showWritten(last);
-    else if (last && (last.status === "pending" || last.status === "working")) waitWritten(last.id).catch(failWrite);
+    const last = claude.last, done = claude.all.filter((w) => w.finished_at > (draft?.created_at || ""));
+    done.slice(0, -1).forEach((w) => texts.add(asText(w)));
+    if (done.length) showWritten(done.at(-1));
+    if (last && (last.status === "pending" || last.status === "working")) waitWritten(last.id).catch(failWrite);
   }
   restoreTr();
   refresh();
