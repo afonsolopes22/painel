@@ -2,7 +2,7 @@
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-qQ0V7lhBJetk5dw8Q6Ivujx21zb2N2gEsAQxrsu2Pm0=' 'sha256-FubEmArqLgyE2pERztycVPjQqUEZZm+ebxBpeBTv80k='; connect-src https://oswrflktvgxrnghmvzdy.supabase.co; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-qQ0V7lhBJetk5dw8Q6Ivujx21zb2N2gEsAQxrsu2Pm0=' 'sha256-j/w1uTXlgqq0NzpZd1vO99A0P/SMV3dXmglTal7lAos='; connect-src https://oswrflktvgxrnghmvzdy.supabase.co; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
@@ -1289,6 +1289,16 @@ async function inChunks(values, load) {
 }
 const byThread = (rows) => { const m = new Map(); for (const r of rows) { const k = r.store + "|" + r.thread_id; if (!m.has(k)) m.set(k, r); } return m; };
 
+// O cliente pode aceitar a oferta em dois emails: fica uma linha por encomenda, a mais recente, para não se pagar a dobrar.
+function oncePerOrder(offers) {
+  const kept = [];
+  for (const o of offers) {
+    const same = o.order_name && kept.find((x) => x.store === o.store && x.order_name === o.order_name);
+    if (same) same.ids.push(o.id); else kept.push({ ...o, ids: [o.id] });
+  }
+  return kept;
+}
+
 // O que está à espera de alguém: casos e respostas prontas. Usado em Casos e na Visão geral.
 async function loadQueue() {
   const since = new Date(Date.now() - DRAFT_DAYS * 86400000).toISOString().replace("Z", "+00:00");
@@ -1296,7 +1306,7 @@ async function loadQueue() {
     allRows(() => sb.from("threads").select("store, thread_id").eq("status", "waiting_goncalo").order("store").order("thread_id")),
     allRows(() => sb.from("threads").select("store, thread_id").eq("status", "open").order("store").order("thread_id")),
     allRows(() => sb.from("outgoing").select("store, thread_id, created_at").eq("kind", "draft").gte("created_at", since).order("created_at", { ascending: false }).order("message_id")),
-    q(sb.from("accepted_offers").select("*").order("id", { ascending: false }).limit(200)).then((r) => r.filter((o) => !o.refunded_at)),
+    q(sb.from("accepted_offers").select("*").order("id", { ascending: false }).limit(200)).then((r) => oncePerOrder(r.filter((o) => !o.refunded_at))),
     q(sb.from("stores").select("slug, config")),
     // Sem a tabela, o servidor ainda não tem a versão que envia o que aqui se aprova: mostram-se só os casos.
     q(sb.from("approvals").select("*").order("id", { ascending: false }).limit(20)).catch(() => null),
@@ -1409,7 +1419,7 @@ async function viewCases() {
     const o = offers.find((x) => x.id === Number(b.dataset.offer));
     if (!confirm(`Já devolveste ${o.amount} ${o.currency} na encomenda ${o.order_name}? Sai desta lista. O botão não faz o reembolso.`)) return;
     b.disabled = true;
-    try { await q(sb.rpc("offer_done", { p_id: o.id })); b.closest("tr").remove(); } catch (e) { b.disabled = false; fail(e); }
+    try { for (const id of o.ids) await q(sb.rpc("offer_done", { p_id: id })); b.closest("tr").remove(); } catch (e) { b.disabled = false; fail(e); }
   });
   wrap.querySelectorAll("[data-tab]").forEach((b) => b.onclick = () => {
     wrap.querySelectorAll("[data-tab]").forEach((x) => x.setAttribute("aria-selected", x === b));
