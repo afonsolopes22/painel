@@ -2,7 +2,7 @@
 <html lang="pt-PT">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-qQ0V7lhBJetk5dw8Q6Ivujx21zb2N2gEsAQxrsu2Pm0=' 'sha256-wpDXlBnPf0oHyqXCEyq1IiTt5aqdSe75fTYLYeEy0vU='; connect-src https://oswrflktvgxrnghmvzdy.supabase.co; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-qQ0V7lhBJetk5dw8Q6Ivujx21zb2N2gEsAQxrsu2Pm0=' 'sha256-vRJuPGmKQ3Gt5IOg83g5Tns17ylzNOu2jl52JADxG+s='; connect-src https://oswrflktvgxrnghmvzdy.supabase.co; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
@@ -1583,6 +1583,19 @@ const SORRY_LATE = `${NEW_REPLY}A encomenda está atrasada. Pede desculpa pela d
 // 30/12/2026: 18 encomendas "enviadas" a 26/11 só tinham a etiqueta no tracking. A esses clientes não se diz que vêm a caminho.
 const STUCK = `${NEW_REPLY}Fomos ver o tracking e o pacote ainda não saiu do armazém: só aparece o registo da etiqueta, sem movimento. Pede desculpa e diz isto com franqueza. Não digas que a encomenda vem a caminho, nem que o atraso é da transportadora ou do Natal. Diz que pedimos ao armazém para encontrar o pacote e que lhe respondemos assim que tivermos resposta, com uma solução. Se o cliente pediu para desistir ou receber o dinheiro, confirma que recebemos o pedido e não digas que tem de esperar pela encomenda para a devolver. Dá o número de tracking e o link. Não prometas uma data nem o dinheiro, e não digas que não há reembolso.${NO_ADDRESS}${RETURNS_OK}`;
 const RETURN_AND_CODE = (faulty) => `${NEW_REPLY}Explica como se faz a devolução: prazo de devolução da ficha da loja, envio ${faulty ? "" : "pago pelo cliente e "}com tracking, número da encomenda dentro do pacote, guardar o comprovativo e mandar-nos o código de tracking. A morada é [MORADA DE DEVOLUÇÃO]. Diz que devolvemos o dinheiro para o método de pagamento original depois de recebermos o artigo ou a prova de envio. Vê na conversa se o cliente já tem o artigo: se a encomenda ainda não chegou, diz que a devolução se faz depois de a receber. Além disso, ${NEXT_ORDER} Não ofereças dinheiro para ficar com o artigo.${RETURNS_OK}`;
+// O que o cliente já recusou, lido do resumo ("recusou os 10 % e 15 %", "recusou a troca e os 30 %"). A 30/12/2026 voltámos a oferecer
+// a troca a uma cliente que já a tinha recusado. Cada recusa acaba no ponto ou onde a frase muda de assunto ("e aceita…", "e exige…").
+const refusals = (t = "") => {
+  const pcts = new Set(); let swap = /(?:troca|substituição)[^.;]{0,40}\brecus(?:a|ou)\b/i.test(t), all = false;
+  for (const [, before] of t.matchAll(/([^.;]{0,60}), que recus/gi)) for (const [, n] of before.matchAll(/(\d{1,2}) ?%/g)) pcts.add(Number(n));
+  for (const [part] of t.matchAll(/\brecus(?:a|ou|ando)\b[^.;]*?(?=[.;]|,? (?:e|mas) (?:aceit|exig|insist|agora|escolh|ped|quer|diz|não )|, (?:exig|insist|ped|agora|escolh)|$)/gi)) {
+    for (const [n] of part.matchAll(/\d{1,2}(?=(?:\s*(?:,|e|\/)\s*\d{1,2})*\s*%)/g)) pcts.add(Number(n));
+    if (/\btroca\b|substitui/i.test(part)) swap = true;
+    if (/\bofertas\b|\bdescontos?\b/i.test(part)) all = true;
+  }
+  return { pcts: [...pcts].sort((a, b) => a - b), swap, all };
+};
+const listed = (all) => all.length > 1 ? `${all.slice(0, -1).join(", ")} e ${all.at(-1)}` : all.join("");
 // Tabela pedida pelo Afonso a 30/12/2026: quanto se devolve decide-se pelas fotos, não a olho. Cada linha é o botão que a cumpre.
 const FAIR = [[10, "Diferença pequena (cor, tecido), mas dá para usar."], [20, "Vê-se bem que é pior do que no site."], [35, "Muito diferente ou com um defeito, e quer ficar com ele. É o máximo."]];
 const FAIR_OFFER = (pct, sum) => `${NEW_REPLY}Pede desculpa por o artigo não estar como ele esperava. Se pediu para desistir ou receber o dinheiro, confirma que recebemos o pedido. Diz que, se quiser ficar com o artigo, lhe devolvemos ${pct} % do valor da encomenda (${sum}) e não precisa de enviar nada.${pct === 35 ? " Diz que é o máximo que podemos oferecer para ficar com o artigo." : ""} Diz também que, se preferir, pode devolver o artigo nas condições da loja e receber o dinheiro de volta. Pergunta-lhe o que prefere.${NO_ADDRESS}`;
@@ -1591,16 +1604,19 @@ function dealBox(box, k, issue, say, info, owner) {
   let kind = k.category === "danificado" || issue === "quality" ? "defeito" : "desist";
   const codeFirst = Boolean(owner?.rules?.money_last), waited = daysWaiting(k, info), onlyLate = !NEGOTIATE.has(k.category);
   const step = ([label, text], sum = "") => `<button class="btn" type="button" data-say="${esc(text)}">${esc(label)}${sum ? ` <span class="muted">${esc(sum)}</span>` : ""}</button>`;
+  const no = refusals(k.summary), top = no.pcts.at(-1) || 0, said = [no.swap && "a troca", no.pcts.length ? listed(no.pcts.map((x) => `${x}%`)) : no.all && "as nossas ofertas"].filter(Boolean).join(" e ");
   const listen = () => box.querySelectorAll("[data-say]").forEach((b) => b.onclick = () => say(b.dataset.say));
   if (codeFirst && waited == null && !onlyLate && k.category !== "cancelamento") {
-    const row = (what, when) => `<dt>${what}</dt><dd>${when}</dd>`, bank = k.category === "chargeback";
+    const row = (what, when, refused) => `<dt>${what}</dt><dd>${refused ? "<b>Já recusou.</b> " : ""}${when}</dd>`, bank = k.category === "chargeback";
+    const over = no.pcts.length > 1 || top >= 30 || no.all || (no.swap && top);
     box.innerHTML = `<h3>Decide pelo que se vê nas fotos</h3>
+      ${said ? `<p class="todo">Este cliente já recusou ${said}. ${over ? "Não ofereças mais nada: o passo agora é a devolução." : no.swap ? "Não a ofereças outra vez." : "Podes subir uma percentagem, só uma vez. Se voltar a recusar, é a devolução."}</p>` : ""}
       <dl class="fair">${isDoubled(info) ? row(step(["Artigo a dobrar", DOUBLED]), "Ficou com o mesmo artigo duas vezes.") : ""}
         ${row(step(DEALS.defeito.first[0]), "Queixa-se do artigo e ainda não mandou fotos. Sem foto não se oferece dinheiro.")}
-        ${row(step(["Devolução e código", RETURN_AND_CODE(kind === "defeito")]), "Só não gostou, ou o tamanho não lhe serve.")}
-        ${FAIR.map(([pct, when]) => { const sum = partOf(k.order_total, pct); return row(sum ? step([`${pct}%`, FAIR_OFFER(pct, sum)], sum) : `<b>${pct}%</b>`, when); }).join("")}
-        ${row(step(["Oferecer troca", RIGHT_ITEM]), "Veio outro artigo, outro tamanho ou estragado. O fornecedor envia outro.")}</dl>
-      <p class="small">Demorou mais de 30 dias a chegar, ou recusou a primeira oferta? Passa à percentagem seguinte, só uma vez.${bank ? " Como ameaça com o banco, podes oferecer sem esperar pelas fotos." : ""} Manda sempre as fotos ao fornecedor, para ver se ele devolve parte do custo.</p>
+        ${row(step(["Devolução e código", RETURN_AND_CODE(kind === "defeito")]), over ? "<b>É este o passo:</b> já recusou o resto." : "Só não gostou, ou o tamanho não lhe serve.")}
+        ${FAIR.map(([pct, when]) => { const sum = partOf(k.order_total, pct); return row(sum ? step([`${pct}%`, FAIR_OFFER(pct, sum)], sum) : `<b>${pct}%</b>`, when, pct <= top); }).join("")}
+        ${row(step(["Oferecer troca", RIGHT_ITEM]), "Veio outro artigo, outro tamanho ou estragado. O fornecedor envia outro.", no.swap)}</dl>
+      <p class="small">Demorou mais de 30 dias a chegar, ou recusou a primeira oferta? Passa à percentagem seguinte, só uma vez. Se voltar a recusar, é a devolução.${bank ? " Como ameaça com o banco, podes oferecer sem esperar pelas fotos." : ""} Manda sempre as fotos ao fornecedor, para ver se ele devolve parte do custo.</p>
       <p class="muted small">O Claude escreve a resposta em baixo e tu confirmas antes de enviar.${bank ? " <b>Se a disputa já está aberta no banco, responde-lhe na Shopify e não reembolses enquanto não fechar.</b>" : ""}</p>`;
     listen();
     return;
@@ -1611,6 +1627,7 @@ function dealBox(box, k, issue, say, info, owner) {
     const first = [kind === "desist" && isDoubled(info) && ["Artigo a dobrar", DOUBLED], ...(waited == null && d.first || []), codeFirst && (waited == null ? ["Devolução e código", RETURN_AND_CODE(kind === "defeito")] : ["Pedir desculpa e dar o código", SORRY_LATE]), codeFirst && waited != null && ["Ainda não saiu do armazém", STUCK]].filter(Boolean).map((x) => step(x)).join("");
     box.innerHTML = `<h3>${onlyLate ? "Encomenda atrasada" : "Negociar primeiro"}</h3>${waited >= 30 && (codeFirst || !owner?.last) ? `<p class="todo">Foi enviada há ${waited} dias e ainda não chegou. ${codeFirst ? "Vê no tracking onde está: se já foi entregue, diz-lho; se nem saiu do armazém, fala com o fornecedor e usa o botão em baixo. Se o cliente ameaçar com o banco, pergunta ao fornecedor se devolve o custo por causa do atraso, e depois faz o reembolso." : "Pergunta primeiro ao dono, em baixo, se podes devolver o dinheiro todo."}</p>` : ""}
       ${onlyLate ? "" : `<div class="seg" role="group" aria-label="Motivo do cliente">${Object.entries(DEALS).map(([id, x]) => `<button type="button" data-kind="${id}" aria-pressed="${id === kind}">${x.name}</button>`).join("")}</div>`}
+      ${said && !onlyLate ? `<p class="todo">Este cliente já recusou ${said}. Não ofereças o mesmo outra vez.</p>` : ""}
       <div class="steps">${first}${codeFirst ? "" : `${offers}${d.last ? step(d.last) : ""}`}</div>
       ${codeFirst && offers ? `<p class="small"><b>Uma parte do dinheiro, só se ameaçar com o banco:</b></p><div class="steps">${offers}</div>` : ""}
       <p class="muted small">${offers || onlyLate ? `${onlyLate ? "" : "Vai por ordem, da esquerda para a direita. "}O Claude escreve a resposta em baixo e tu confirmas antes de enviar.` : "Sem encomenda identificada não sei o valor: escreve a oferta em baixo, à mão."}${k.category === "chargeback" ? " <b>Se a disputa já está aberta no banco, responde-lhe na Shopify e não reembolses enquanto não fechar.</b>" : ""}</p>`;
